@@ -41,8 +41,6 @@ export function createAuthMiddleware(jwtSecret: string) {
   };
 }
 
-export const authMiddleware = createAuthMiddleware(process.env.JWT_SECRET || 'your-secret-key-change-in-production');
-
 /**
  * Permission check middleware
  */
@@ -78,7 +76,6 @@ export function tenantMiddleware(req: Request, res: Response, next: NextFunction
 }
 
 export default {
-  authMiddleware,
   createAuthMiddleware,
   requirePermission,
   requireRole,

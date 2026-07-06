@@ -3,6 +3,7 @@
  * Creates demo data for testing
  */
 
+import 'dotenv/config';
 import { getDB, initializeDatabase } from './shared/database';
 import { IdentityService } from './modules/identity';
 import { AccountingService } from './modules/accounting';
@@ -11,7 +12,8 @@ import { v4 as uuid } from 'uuid';
 import * as bcrypt from 'bcrypt';
 
 const TENANT_ID = '550e8400-e29b-41d4-a716-446655440000'; // Fixed UUID format
-const JWT_SECRET = process.env.JWT_SECRET || 'demo-secret';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'demo-secret'; // only used for hashing setup, never issues tokens
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://localhost/erp_db';
 
 export async function seedDatabase() {
