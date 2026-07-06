@@ -1,576 +1,414 @@
-# Architecture Documentation
+# Architectural Decision Records
 
-## System Design Overview
+## ADR-001: Modular Monolith Over Microservices
 
-This ERP Platform follows a modular, event-driven microservices architecture designed for enterprise scale, multi-tenancy, and extensibility.
+**Status:** ACCEPTED
 
-## Core Principles
+**Context:**
+The initial architecture proposal was a full microservices system with Kafka, Kubernetes, and independent service deployments. However, for the MVP phase, this creates unnecessary operational complexity while delaying core business logic implementation.
 
-### 1. **Modularity**
-- Services are independently deployable and scalable
-- Clear API boundaries between services
-- Plugin system for extensibility
+**Decision:**
+Adopt a modular monolith architecture:
+- Single code base with clear module boundaries
+- Shared PostgreSQL database for ACID transactions
+- In-process module communication via function calls
+- Custom Redis-based event bus instead of Kafka
+- Simple Redis queues for async processing
+- Docker Compose for infrastructure (no Kubernetes)
 
-### 2. **Multi-Tenancy**
-- Shared database with row-level security
-- Tenant isolation at API and data layers
-- Per-tenant configuration and customization
+**Rationale:**
+1. **Financial Integrity** - ERP systems require strongly consistent transactions across modules (invoice → accounting)
+2. **Development Speed** - No network calls, no distributed transaction problems
+3. **Easier to Debug** - Full stack traces, simpler error handling
+4. **Scalable to Services** - Clear module boundaries allow extraction to microservices later if needed
+5. **Operational Simplicity** - Docker Compose is sufficient for MVP deployment
 
-### 3. **Event-Driven**
-- Services communicate via event bus (Kafka/NATS)
-- Eventual consistency where appropriate
-- Event sourcing for audit-critical operations
+**Consequences:**
+- **Positive**: Faster development, correct financial logic, easier debugging
+- **Positive**: Single deployment unit, no service discovery complexity
+- **Positive**: Transactional integrity across modules guaranteed
+- **Negative**: Vertical scaling limits (single process memory)
+- **Negative**: If one module crashes, whole app goes down
+- **Mitigation**: Monitor and extract high-load modules to separate services as needed
 
-### 4. **Real-Time**
-- WebSocket support for live updates
-- Subscription model for data changes
-- Optimistic updates on client side
+**Timeline for Extraction:**
+- **Phase 1 (MVP):** Monolith (target: 3 months)
+- **Phase 2 (if needed):** Extract worker service (5-6 months)
+- **Phase 3 (scale):** Extract analytics, AI, notifications to separate services (10+ months)
 
-### 5. **Financial Integrity**
-- Immutable transaction journals
-- Double-entry accounting principles
-- Complete audit trails
+---
 
-## System Architecture Layers
+## ADR-002: Single PostgreSQL Database with Shared Schema
 
-```
-┌─────────────────────────────────────────────────────┐
-│            Client Layer (Web/Mobile)                │
-├─────────────────────────────────────────────────────┤
-│              API Gateway Layer                      │
-│     (Auth, Rate Limiting, Request Validation)      │
-├─────────────────────────────────────────────────────┤
-│          Platform Services Layer                    │
-├─────────────────────────────────────────────────────┤
-│  Microservices   │   Event Bus   │   Shared Libs   │
-├─────────────────────────────────────────────────────┤
-│        Persistence & Infrastructure Layer           │
-│   (DB, Cache, Storage, Message Queue)              │
-└─────────────────────────────────────────────────────┘
-```
+**Status:** ACCEPTED
 
-## Service Catalog
+**Context:**
+Each module could have its own database for independence, but accounting systems require cross-module transactions (e.g., invoice affects revenue, AR, inventory simultaneously).
 
-### Platform Services (Tier 1)
+**Decision:**
+- Single PostgreSQL instance
+- All modules share schema (no database per service)
+- Strong ACID transactionality
+- Tenant ID on every table for multi-tenancy
 
-#### API Gateway
-- **Purpose**: Single entry point for all client requests
-- **Technology**: Express.js / Kong
-- **Key Features**:
-  - JWT validation
-  - Rate limiting
-  - Request routing to backend services
-  - API versioning
-  - CORS handling
+**Rationale:**
+1. **Atomicity** - A failed invoice update cannot partially affect ledger
+2. **Data Consistency** - Debit = Credit constraint enforced in single transaction
+3. **Query Speed** - No network latency for joins across modules
+4. **Simpler to Deploy** - Single RDS instance vs multiple databases
 
-#### Identity Service
-- **Purpose**: User and permission management
-- **Technology**: Node.js + PostgreSQL
-- **Key Entities**:
-  - Users
-  - Roles
-  - Permissions (RBAC + ABAC)
-  - Sessions
-- **Events Emitted**:
-  - UserCreated
-  - PermissionGranted
-  - SessionStarted
+**Consequences:**
+- **Positive**: Financial integrity guaranteed
+- **Positive**: Complex queries possible (e.g., AR aging report)
+- **Negative**: Difficult to extract to separate services later
+- **Mitigation**: Use clear schema organization (tables prefixed by module if desired)
 
-#### Tenant Service
-- **Purpose**: Multi-tenant isolation and subscription management
-- **Technology**: Node.js + PostgreSQL
-- **Key Entities**:
-  - Tenants
-  - Subscription Plans
-  - Features
-  - Usage Metrics
-- **Responsibilities**:
-  - Tenant lifecycle management
-  - Feature flag management
-  - Billing integration
+**Migration Strategy** (if needed at 10+ million records):
+1. Set up replica PostgreSQL instance
+2. Implement dual-write pattern
+3. Migrate one module at a time
+4. Fall back to monolith if issues arise
 
-### Domain Services (Tier 2)
+---
 
-#### Accounting Service
-- **Purpose**: Financial record keeping and reporting
-- **Technology**: Node.js + PostgreSQL + Kafka
-- **Key Concepts**:
-  - Chart of Accounts (COA)
-  - Journal Entries (immutable)
-  - General Ledger
-  - Financial Reports
-- **Architecture**:
-  ```
-  Journal Entry (Event) 
-    → Validate
-    → Create Immutable Record
-    → Update Ledger
-    → Emit JournalEntryCreated
-    → Publish to Reporting Service
-  ```
-- **Databases**:
-  - Main: PostSQL (transactional)
-  - Analytics: PostgreSQL (read-only replicas, materialized views)
+## ADR-003: Redis Events + Queues Instead of Kafka
 
-#### Sales Service
-- **Purpose**: Customer and order management
-- **Technology**: Node.js + PostgreSQL
-- **Key Entities**:
-  - Customers
-  - Quotes
-  - Orders/Invoices
-  - Line Items
-- **Integrations**:
-  - Payment gateway (Stripe, Square)
-  - Accounting Service (Invoice → Journal Entry)
-  - Inventory Service (Allocation)
+**Status:** ACCEPTED
 
-#### Inventory Service
-- **Purpose**: Stock management and warehouse operations
-- **Technology**: Node.js + PostgreSQL
-- **Key Entities**:
-  - Products
-  - Stock Levels
-  - Warehouses
-  - Movements
-  - Reorder Points
-- **Features**:
-  - Real-time stock tracking
-  - Multi-warehouse support
-  - Automatic reorder notifications
-  - Serial number tracking
+**Context:**
+Kafka provides durability, replay, and ordering. Redis provides speed and simplicity. For MVP, reliability > features.
 
-#### Procurement Service
-- **Purpose**: Vendor and purchase management
-- **Technology**: Node.js + PostgreSQL
-- **Key Entities**:
-  - Vendors
-  - Purchase Orders
-  - Receipts
-  - Invoice Matching (3-way)
-- **Workflow**:
-  - Create PO → Send to Vendor → Receive Goods → Receive Invoice → Match & Pay
+**Decision:**
+- Redis pub/sub for synchronous event broadcasting
+- Redis lists for job queue (FIFO with retries)
+- Custom queue implementation (no Bull)
+- Events logged in database for audit
 
-#### HR Service
-- **Purpose**: Human resources and payroll
-- **Technology**: Node.js + PostgreSQL
-- **Key Entities**:
-  - Employees
-  - Departments
-  - Leave Requests
-  - Payroll
-  - Performance Reviews
+**Rationale:**
+1. **Operational**: No need to manage Kafka cluster
+2. **Code**: Simpler than Kafka client libraries
+3. **Debugging**: Redis CLI tools are intuitive
+4. **Cost**: No separate message queue service
+5. **Speed**: Microsecond latency vs milliseconds
 
-#### Analytics Service
-- **Purpose**: Business intelligence and reporting
-- **Technology**: Node.js + PostgreSQL + Redis
-- **Key Features**:
-  - Real-time dashboards
-  - Custom report builder
-  - KPI aggregation
-  - Data warehousing
-  - ETL pipelines
-- **Data Sources**:
-  - Event stream from all services
-  - Periodic batch jobs
-  - Real-time subscriptions
+**Consequences:**
+- **Positive**: Simple to understand and debug
+- **Positive**: Zero DevOps overhead
+- **Positive**: Very fast event processing
+- **Negative**: No message history (for replay)
+- **Negative**: Limited ordering guarantees (monolith compensates)
+- **Mitigation**: Log all events to database for audit trail
 
-### Shared Libraries
+**Upgrade Path** (if event replay needed):
+1. Add Kafka alongside Redis
+2. Dual-publish to both
+3. Migrate consumers one at a time
+4. Remove Redis pub/sub
 
-#### @erp/auth
-- JWT generation and validation
-- RBAC/ABAC enforcement
-- OAuth2 integration
-- Session management
+---
 
-#### @erp/event-bus
-- Kafka/NATS abstraction layer
-- Event publishing
-- Event subscription
-- Retry logic and dead-letter queues
+## ADR-004: JWT for Authentication, RBAC for Authorization
 
-#### @erp/cache
-- Redis wrapper
-- Cache invalidation strategies
-- Session storage
-- Rate limiting
+**Status:** ACCEPTED
 
-#### @erp/logger
-- Structured logging
-- ELK stack integration
-- Correlation ID tracking
-- Performance metrics
+**Context:**
+Need to identify users and control what they can do. Options: Session-based, JWT, OAuth2.
 
-#### @erp/database
-- ORM (Objection.js)
-- Migration tools (Knex)
-- Connection pooling
-- Read replica support
+**Decision:**
+- JWT tokens for stateless auth (issued on login)
+- Bearer token in Authorization header
+- Roles and Permissions in JWT claims
+- RBAC middleware on routes
 
-## Data Architecture
+**Rationale:**
+1. **Stateless** - No session store needed
+2. **Scalable** - Each service validates without asking auth service
+3. **Simple** - No additional service to maintain
+4. **Standard** - Well-understood, widely supported
 
-### Multi-Tenancy Strategy
-
-**Approach**: Shared database with row-level security (RLS)
-
-**Advantages**:
-- Resource efficient
-- Simplified DevOps
-- Centralized backups
-- Easier reporting across tenants
-
-**Implementation**:
-```sql
--- Every table has tenant_id
-ALTER TABLE users ADD COLUMN tenant_id UUID NOT NULL;
-
--- Row-level security policy
-CREATE POLICY tenant_isolation ON users
-  USING (tenant_id = current_setting('app.current_tenant')::UUID);
-```
-
-### Financial Data Protection
-
-```
-Transaction Flow:
-1. Debit Account Journal Entry (immutable, appended)
-2. Credit Account Journal Entry (immutable, appended)
-3. Update Account Balances (indexed for fast queries)
-4. Emit JournalEntryCreated event
-5. Archive to cold storage (after retention period)
-
-No Updates: Only appends and reversals
-No Deletes: Soft deletes with audit trail
-```
-
-### Read Performance Optimization
-
-```
-User Action → Write to Primary DB
-              ↓
-           (Event Published)
-              ↓
-         Read Replicas
-              ↓
-         Materialized Views
-              ↓
-         Redis Cache
-              ↓
-         (Fast Analytics Queries)
-```
-
-## Event-Driven Communication
-
-### Event Flow Example: Invoice Creation
-
-```
-Sales Service: Invoice Created
-  ↓
-Event Bus
-  ├→ Accounting Service: Creates journal entries (Debit AR, Credit Revenue)
-  ├→ Inventory Service: Updates COGS and reserves stock
-  ├→ Analytics Service: Updates revenue dashboard
-  ├→ Notification Service: Sends invoice email
-  └→ Integration Service: Posts to CRM/ERP
-```
-
-### Event Schema
-
-```typescript
-interface DomainEvent {
-  eventId: string;           // UUID, unique
-  eventType: string;         // e.g., "invoice.created"
-  aggregateId: string;       // Entity ID
-  aggregateType: string;     // Entity type
-  tenantId: string;          // Tenant context
-  timestamp: ISO8601;        // When occurred
-  version: number;           // Event version
-  payload: any;              // Event data
-  userId: string;            // Who triggered
-  correlationId: string;     // Trace ID
+**Token Contents:**
+```json
+{
+  "userId": "uuid",
+  "tenantId": "tenant-id",
+  "roles": ["accounting", "admin"],
+  "permissions": ["create:invoice", "record:payment"],
+  "iat": 1705316400,
+  "exp": 1705402800
 }
 ```
 
-### Event Topics (Kafka)
+**Consequences:**
+- **Positive**: No authentication service needed
+- **Positive**: Works across multiple server instances
+- **Positive**: Permissions are in-request (no DB lookups)
+- **Negative**: No easy way to revoke token before expiry
+- **Mitigation**: Add token blacklist in Redis if needed
 
-```
-erp.users.events             - User domain events
-erp.accounting.events        - Accounting domain events
-erp.sales.events            - Sales domain events
-erp.inventory.events        - Inventory domain events
-erp.procurement.events      - Procurement domain events
-erp.hr.events               - HR domain events
-erp.analytics.events        - Analytics events (read-only)
-```
+---
 
-## Security Architecture
+## ADR-005: TypeScript + Express.js for Backend
 
-### Authentication Flow
+**Status:** ACCEPTED
 
-```
-Client Request with JWT token
-  ↓
-API Gateway validates token signature
-  ↓
-Extract user, tenant, permissions from token
-  ↓
-Set context: app.current_tenant, app.current_user
-  ↓
-Pass to service with context
-  ↓
-Service enforces RLS, RBAC, ABAC
-```
+**Context:**
+Need to build REST API quickly with type safety. Options: Python (Django), Go (Gin), Node (Express), Ruby (Rails).
 
-### Authorization Model
+**Decision:**
+- TypeScript for type safety and developer experience
+- Express.js for minimal framework overhead
+- Objection.js + Knex for ORM and migrations
 
-**RBAC (Role-Based Access Control)**:
-- User → Roles (many-to-many)
-- Role → Permissions (many-to-many)
-- Example: Admin, Finance Manager, Sales User
+**Rationale:**
+1. **Consistency** - Same language for backend and frontend
+2. **Type Safety** - Catch errors at compile time
+3. **Productivity** - Rich ecosystem of libraries
+4. **Hiring** - More developers comfortable with Node
+5. **Minimal** - Express.js has low learning curve
 
-**ABAC (Attribute-Based Access Control)**:
-- Fine-grained permissions based on attributes
-- Example: Can only view invoices in my department
-- Implemented at API and DB levels
+**Consequences:**
+- **Positive**: Type safety across app
+- **Positive**: Large ecosystem (npm packages)
+- **Positive**: Shared types between frontend and backend
+- **Negative**: Performance lags compiled languages (Go, Rust)
+- **Mitigation**: Use fastify if performance becomes issue
 
-### Data Isolation
+---
 
-```
-Row-Level Security:
-- PostgreSQL native RLS policies
-- Enforce at database layer
-- Tenant context passed in session variables
+## ADR-006: Next.js + React for Frontend
 
-API-Level Validation:
-- Tenant ID in JWT token
-- Compare on every request
-- Fail if mismatched
+**Status:** ACCEPTED
 
-Cache Isolation:
-- Redis keys include tenant_id
-- Prevents cross-tenant data leaks
-```
+**Context:**
+Need modern, responsive UI with rapid development. Options: React (Vite), Vue, Svelte.
 
-## Observability
+**Decision:**
+- Next.js for full-stack framework
+- React for component library
+- Tailwind CSS for styling
+- TypeScript for type safety
 
-### Logging Architecture
+**Rationale:**
+1. **Consistency** - Same TypeScript across full stack
+2. **Server Components** - Reduce JavaScript shipped to client
+3. **Built-in** - Routing, API routes, optimizations
+4. **Modern** - React ecosystem is largest
 
-```
-Application
-  ↓
-Winston Logger
-  ↓
-Elasticsearch
-  ↓
-Kibana
-```
+**Consequences:**
+- **Positive**: Full-stack TypeScript
+- **Positive**: Fast page loads with server rendering
+- **Positive**: Vercel deployment is easy
+- **Negative**: Larger learning curve than plain React
 
-**Log Levels**:
-- `error`: Critical issues requiring attention
-- `warn`: Something unexpected but handled
-- `info`: Key business events
-- `debug`: Detailed application flow
+---
 
-**Log Context**:
-- tenantId: Cross-tenant filtering
-- userId: User-specific debugging
-- correlationId: Request tracing
-- service: Source service
+## ADR-007: UUID Primary Keys Instead of Sequential IDs
 
-### Metrics
+**Status:** ACCEPTED
 
-**System Metrics** (Prometheus):
-- Request rate (req/s)
-- Response time (p50, p95, p99)
-- Error rate
-- Database connection pool
-- Cache hit ratio
+**Context:**
+Need to identify records uniquely. Options: Auto-increment integers, UUIDs, slugs.
 
-**Business Metrics**:
-- Invoices created/day
-- Revenue/hour
-- Payment success rate
-- Inventory turnover
+**Decision:**
+- UUID v4 for all primary keys
+- Generated in application (not database)
+- Immutable
 
-### Distributed Tracing
+**Rationale:**
+1. **Distributed** - Can generate IDs in any system
+2. **Privacy** - Can't guess IDs by incrementing
+3. **Merge** - Easy to combine data from different sources
+4. **Sharding** - No coordination needed
 
-```
-Client Request
-  ↓ (correlation ID: abc123)
-API Gateway → trace event
-  ↓
-Identity Service → trace event
-  ↓
-Accounting Service → trace event
-  ↓
-Elasticsearch → aggregates all events
+**Consequences:**
+- **Positive**: Decentralized ID generation
+- **Positive**: No accidental data exposure
+- **Negative**: Larger index size (16 bytes vs 4-8 bytes)
+- **Negative**: Slightly slower lookups
+- **Mitigation**: PostgreSQL optimizes UUID indexing
 
-Trace View: See full request path, timing, errors
-```
+---
 
-## Deployment Architecture
+## ADR-008: Tenant ID on Every Table
 
-### Local Development (docker-compose)
+**Status:** ACCEPTED
 
-```
-docker-compose up
-├── PostgreSQL
-├── Redis
-├── Kafka + Zookeeper
-├── Elasticsearch + Kibana
-├── Prometheus + Grafana
-└── All Services (ts-node-dev with hot reload)
-```
+**Context:**
+Support multiple customers (tenants). Options: Separate database, separate schema, tenant column.
 
-### Staging (Kubernetes)
+**Decision:**
+- Single database, single schema
+- `tenant_id` column on every table
+- Middleware enforces tenant isolation
 
-```
-EKS/GKE/Self-hosted Kubernetes
-├── API Gateway (2-3 replicas, load balanced)
-├── Services (2-3 replicas each, service discovery)
-├── StatefulSet PostgreSQL (managed external)
-├── StatefulSet Redis (managed external)
-├── StatefulSet Kafka (managed external)
-└── Monitoring stack (Prometheus, Grafana)
-```
+**Rationale:**
+1. **Operational** - Single database backup/restore
+2. **Cost** - No need for 100s of databases
+3. **Flexible** - Easy to implement data sharing later
 
-### Production (Kubernetes)
+**Consequences:**
+- **Positive**: Operational simplicity
+- **Positive**: Lower cost
+- **Positive**: No risk of cross-tenant data leakage
+- **Negative**: Need to remember to add tenant filter to every query
+- **Mitigation**: Enforce with query builder/ORM queries
 
-```
-Multi-zone EKS/GKE
-├── API Gateway (5-10 replicas, auto-scaling)
-├── Services (3+ replicas, multi-zone, auto-scaling)
-├── PostgreSQL (managed RDS/CloudSQL, multi-AZ, read replicas)
-├── Redis (managed ElastiCache, cluster mode, multi-AZ)
-├── Kafka (managed MSK, 3+ brokers, multi-AZ)
-├── S3 (managed storage)
-────────────────────────────────────────────
-├── CloudFront CDN (assets)
-├── WAF (DDoS protection)
-├── VPC + NLB (network isolation)
-└── Monitoring (CloudWatch, DataDog, or custom)
-```
+---
 
-## Performance Optimization
+## ADR-009: Immutable Journal Entries (No Deletion)
 
-### Caching Strategy
+**Status:** ACCEPTED
 
-**Cache Layers**:
-1. **Browser**: Static assets with long TTL
-2. **CDN**: Cloudfront for media/assets
-3. **API Response**: Redis cache for expensive queries
-4. **Database**: Materialized views, indexes, read replicas
+**Context:**
+Accounting principle: journal entries are permanent records for audit trail. Need to correct mistakes.
 
-**Cache Invalidation**:
-- Write-through: Update cache on write
-- Event-driven: Invalidate on domain events
-- TTL-based: Auto-expire after time period
-- Manual: Admin dashboard cache clear
+**Decision:**
+- Journal entries cannot be deleted
+- Can only be reversed (offsetting entry created)
+- Status field tracks lifecycle: `draft` → `posted` → `reversed`
 
-### Database Optimization
+**Rationale:**
+1. **Auditability** - Every correction is visible
+2. **Compliance** - Meets accounting standards
+3. **Debugging** - Can trace all changes to ledger
+4. **Reversibility** - Can undo without data loss
 
-```
-Queries
-  ├→ Connection pooling (PgBouncer)
-  ├→ Query analysis & indexing
-  ├→ Partitioning (time-series data)
-  ├→ Read replicas (reporting)
-  └→ Caching layer
+**Implementation:**
+- No DELETE permission on journal_entries table
+- Reverse operation: create new entry with opposite debit/credit
+- Original entry marked as `reversed`
 
-Transactions
-  ├→ Optimistic locking (version checks)
-  ├→ Distributed transactions (Saga pattern)
-  ├→ Event sourcing (audit trail)
-  └→ Two-phase commit (when needed)
+**Consequences:**
+- **Positive**: Perfect audit trail
+- **Positive**: Compliant with accounting standards
+- **Positive**: Easy to undo mistakes
+- **Negative**: More database disk usage (no deletions)
+- **Negative**: Slightly more complex query logic
+
+---
+
+## ADR-010: Custom Redis Queue Instead of Bull/BullMQ
+
+**Status:** ACCEPTED
+
+**Context:**
+Need simple job queue for async processing (sending emails, generating reports). Options: Bull, BullMQ, RQ, Celery.
+
+**Decision:**
+- Custom Redis queue implementation
+- FIFO queue with retry logic
+- Simple JSON storage
+- No external job queue library
+
+**Rationale:**
+1. **Learning** - Team learns exact implementation
+2. **Simple** - Job queue is simple concept (enqueue, dequeue, retry)
+3. **Control** - Full control over retry logic, logging
+4. **Dependency** - One less npm package
+5. **Debugging** - Redis CLI shows exact state
+
+**Consequences:**
+- **Positive**: Small, understandable code
+- **Positive**: No hidden behaviors
+- **Positive**: Can customize retry strategy
+- **Negative**: No UI for monitoring jobs
+- **Negative**: No scheduled jobs (cron)
+- **Mitigation**: Add Bull later if complexity grows
+
+**Future Upgrade Path** (if needed):
+```bash
+npm install bull
+# Slowly migrate tasks from Redis queue to Bull
+# Bull wrapper can delegate to custom queue initially
 ```
 
-### API Performance
+---
 
-**Response Optimization**:
-- Field selection (GraphQL-like API)
-- Pagination + cursor-based
-- Compression (gzip/brotli)
-- HTTP/2 server push
+## ADR-011: Docker Compose for Local Development and Deployment
 
-**Request Optimization**:
-- Batch endpoints for multiple resources
-- Async webhooks for long operations
-- Server-sent events for live updates
+**Status:** ACCEPTED
 
-## Plugin Architecture
+**Context:**
+Need orchestration for PostgreSQL, Redis, Backend, Worker. Options: Docker Compose, Kubernetes, systemd, manual VMs.
 
-### Plugin Types
+**Decision:**
+- Docker Compose for development
+- Docker Compose for MVP deployment
+- PostgreSQL container
+- Redis container
+- Backend container
+- Worker container
 
-1. **UI Plugins**: Add custom screens/components
-2. **Service Plugins**: Extend domain services
-3. **Integration Plugins**: External system connectors
-4. **Report Plugins**: Custom report formats
+**Rationale:**
+1. **Simplicity** - Single compose file defines everything
+2. **Reproducibility** - Same environment for all developers
+3. **Deployment** - Works on any Docker host
+4. **Scalability** - Easy to upgrade to Kubernetes later
 
-### Plugin Loading
+**Consequences:**
+- **Positive**: Consistent environment for all
+- **Positive**: Easy to add new services
+- **Positive**: Docker images are portable
+- **Negative**: Single machine limit (no multi-node)
+- **Roadmap**: Kubernetes when load testing shows needed
 
-```
-Service Startup
-  ↓
-Load plugin manifests from directory
-  ↓
-Validate plugin schema
-  ↓
-Initialize plugin hooks
-  ↓
-Register event subscribers
-  ↓
-Mount API endpoints
-```
+---
 
-### Plugin Isolation
+## ADR-012: Seed Script for Demo Data
 
-- Separate Node.js processes for untrusted plugins
-- Resource limits (CPU, memory, network)
-- Sandboxed API access
-- Audit logging
+**Status:** ACCEPTED
 
-## Disaster Recovery
+**Context:**
+New developers and demos need sample data. Options: SQL dump, script, fixture library.
 
-### Backup Strategy
+**Decision:**
+- TypeScript seed script (`src/seed.ts`)
+- Creates demo tenant, users, accounts, products, customers
+- Run with `npm run seed`
 
-```
-Hourly
-├─ Database snapshots (incremental)
-├─ File storage backups
-└─ Configuration backups
+**Rationale:**
+1. **TypeScript** - Same language as app
+2. **Repeatable** - Can reset database cleanly
+3. **Visible** - Code shows what data is created
+4. **Documented** - Help text shows credentials
 
-Daily
-├─ Full database export
-├─ Cold storage archival
-└─ Cross-region replication
+**Consequences:**
+- **Positive**: New developer can get started in 5 minutes
+- **Positive**: Demo data is realistic
+- **Positive**: Easy to extend with more data
 
-Monthly
-└─ Disaster recovery drill
-```
+---
 
-### Failover Plan
+## Future Decisions to Make
 
-```
-Primary Region Down
-  ↓
-Detect (health check timeout)
-  ↓
-Failover DNS to secondary region
-  ↓
-Promote read replicas
-  ↓
-Restart services from backup
-  ↓
-Data sync from event log
-```
+### ADR-013: Event Sourcing (TBD)
+- Store all events immutably
+- Replay events to rebuild state
+- Use for audit trail
+- **Decision Point**: When implementing analytics module
 
-## Future Enhancements
+### ADR-014: Caching Strategy (TBD)
+- Redis cache for slowly-changing data (chart of accounts)
+- Cache invalidation on updates
+- **Decision Point**: When performance testing shows bottleneck
 
-1. **GraphQL API** - Instead of REST (better bandwidth)
-2. **AI/ML Layer** - Predictive analytics, anomaly detection
-3. **Blockchain** - Supply chain transparency
-4. **IoT Integration** - Real-time inventory from sensors
-5. **Mobile-First** - React Native app
-6. **Advanced Workflows** - Visual workflow designer
-7. **White-label** - Rebrand for partners
-8. **Marketplace** - Plugin and app marketplace
+### ADR-015: Search Engine (TBD)
+- Elasticsearch for full-text search
+- Sync from PostgreSQL
+- For invoice/customer search
+- **Decision Point**: When dataset > 100k records
+
+### ADR-016: Machine Learning (TBD)
+- Separate FastAPI service for predictions
+- Cash flow forecasting
+- Anomaly detection
+- **Decision Point**: After core flows working
+
+---
+
+## Revision History
+
+| Date | Change | Author |
+|------|--------|--------|
+| 2024-01-15 | Initial ADRs for MVP architecture | ERP Team |
+

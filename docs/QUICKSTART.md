@@ -1,251 +1,407 @@
-# Quick Start Guide
+# Quick Start Guide for Developers
 
-## 5-Minute Setup
+## 🚀 Get Started in 15 Minutes
 
-### 1. Clone & Install
+### Prerequisites Check
 ```bash
-git clone https://github.com/org/erp.git
+# Check Node.js version (should be 18+)
+node --version
+
+# Check Docker (should be installed)
+docker --version
+docker compose --version
+
+# Check Git
+git --version
+```
+
+### Step 1: Clone & Navigate (2 min)
+```bash
+git clone https://github.com/abdurrehman10235/erp.git
 cd erp
+```
+
+### Step 2: Install Dependencies (4 min)
+```bash
+# Install npm packages for all workspaces
 npm install
+
+# Verify installation
+npm list | head -20
 ```
 
-### 2. Configure Environment
+### Step 3: Start Infrastructure (3 min)
 ```bash
-cp .env.example .env.local
+# JWT_SECRET is required — the server refuses to start without it
+echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
+
+# Start PostgreSQL, Redis, Backend, Worker
+docker compose up -d
+
+# Wait for services to be healthy
+sleep 10
+
+# Verify all services are running
+docker compose ps
+
+# Expected output:
+# postgres    running  ✓
+# redis       running  ✓
+# backend     running  ✓
+# worker      running  ✓
 ```
 
-### 3. Start Infrastructure
+### Step 4: Initialize Database (2 min)
 ```bash
-npm run docker:up
+# Run migrations (creates 23 tables)
+docker compose exec backend npm run migrate
+
+# Verify migrations worked
+docker compose exec postgres psql -U erp_user -d erp_db -c "\dt" | head -10
 ```
 
-Wait for all services to be healthy (2-3 minutes).
-
-### 4. Run Development Server
+### Step 5: Load Demo Data (2 min)
 ```bash
-npm run dev
+# Create sample data (users, products, customers, etc.)
+docker compose exec backend npm run seed
+
+# Expected output:
+# ✅ Database seed completed!
+# Admin: admin@erp.local / Admin@123!
+# Sales: sales@erp.local / Sales@123!
 ```
 
-### 5. Access Applications
-- **Web App**: http://localhost:3000
-- **API**: http://localhost:3001
-- **Logs**: http://localhost:5601 (Kibana)
-- **Metrics**: http://localhost:3001 (Grafana)
+### Step 6: Test API (2 min)
+```bash
+# Login to get auth token
+RESPONSE=$(curl -s -X POST http://localhost:3000/api/identity/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@erp.local","password":"Admin@123!"}')
 
-## Default Credentials
+# Extract token
+TOKEN=$(echo $RESPONSE | jq -r '.data.token')
+echo "Your token: $TOKEN"
 
+# Test accounting endpoint
+curl -X GET http://localhost:3000/api/accounting/trial-balance \
+  -H "Authorization: Bearer $TOKEN" | jq .
 ```
-User: admin@erp.local
-Password: admin123
-```
 
-## Common Commands
+✅ **If you see trial balance data, everything works!**
+
+---
+
+## 📚 Documentation Reference
+
+| Need | File |
+|------|------|
+| API endpoint details | [API.md](./API.md) |
+| Architecture decisions | [ARCHITECTURE.md](./ARCHITECTURE.md) |
+| Full project overview | [README.md](../README.md) |
+
+---
+
+## 🔧 Common Commands
 
 ### Development
 ```bash
-# Start all services
-npm run dev
+# View logs for any service
+docker compose logs backend
+docker compose logs worker
+docker compose logs postgres
 
-# Run specific service
-npm run dev --filter=accounting-service
+# Execute command in container
+docker compose exec backend npm run migrate
+docker compose exec postgres psql ...
 
-# Run tests
-npm run test
+# Restart a service
+docker compose restart backend
 
-# Run tests in watch mode
-npm run test -- --watch
+# Stop all services
+docker compose down
 
-# Lint code
-npm run lint
-
-# Format code
-npm run format
+# Stop and remove data (WARNING: deletes database!)
+docker compose down -v
 ```
 
 ### Database
 ```bash
-# Run migrations
-npm run migrate
+# Connect to PostgreSQL CLI
+docker compose exec postgres psql -U erp_user -d erp_db
 
-# Rollback migrations
-npm run migrate:rollback
-
-# Create new migration
-npm run migrate:make <name>
+# Some useful SQL:
+\dt                      # List tables
+SELECT * FROM users;     # View users
+SELECT COUNT(*) FROM journal_entries;  # Count entries
 ```
 
-### Docker
+### Redis
 ```bash
-# Start infrastructure
-npm run docker:up
+# Connect to Redis CLI
+docker compose exec redis redis-cli
 
-# Stop infrastructure
-npm run docker:down
+# Check queue status
+LLEN job_queue
+LRANGE job_queue 0 -1   # View jobs
 
-# View logs
-npm run docker:logs
+# Flush all (CAUTION!)
+FLUSHALL
 ```
-
-### Building
-```bash
-# Build all services
-npm run build
-
-# Build specific service
-npm run build --filter=@erp/api-gateway
-
-# Build Docker images
-docker-compose -f infra/docker-compose.yml build
-```
-
-## Project Structure
-
-- **backend/services/** - Microservices (API Gateway, Identity, Accounting, Sales, Inventory, Procurement, HR, Analytics)
-- **backend/libs/** - Shared libraries (Auth, Event Bus, Cache, Logger, Database)
-- **frontend/apps/** - Web and Mobile applications
-- **frontend/packages/** - UI components and SDK
-- **infra/** - Docker, Kubernetes, and Infrastructure configs
-- **docs/** - Architecture and API documentation
-
-## Key Files
-
-- `package.json` - Root package with workspace configuration
-- `tsconfig.json` - TypeScript configuration
-- `.env.example` - Environment template
-- `turbo.json` - Monorepo build configuration
-- `infra/docker-compose.yml` - Local development services
-
-## Troubleshooting
-
-### Port Already in Use
-```bash
-# Find process using port
-lsof -i :3000
-
-# Kill process
-kill -9 <PID>
-```
-
-### Docker Services Won't Start
-```bash
-# Check Docker daemon
-docker ps
-
-# Remove old containers
-docker-compose -f infra/docker-compose.yml down -v
-
-# Start fresh
-npm run docker:up
-```
-
-### npm install fails
-```bash
-# Clear cache
-npm cache clean --force
-
-# Delete node_modules
-rm -rf node_modules
-
-# Reinstall
-npm install
-```
-
-### Database Connection Error
-```bash
-# Check PostgreSQL is running
-docker ps | grep postgres
-
-# Check connection string
-echo $DATABASE_URL
-
-# Test connection
-psql $DATABASE_URL
-```
-
-## Next Steps
-
-1. Read [ARCHITECTURE.md](./ARCHITECTURE.md) for system design
-2. Check [API.md](./API.md) for API documentation
-3. Follow [DEPLOYMENT.md](./DEPLOYMENT.md) for production deployment
-4. Review service-specific README files for detailed information
-
-## Support
-
-- **Documentation**: Check the `docs/` folder
-- **Issues**: GitHub Issues
-- **Email**: support@erp.example.com
-- **Slack**: [Join workspace](https://erp-platform.slack.com)
-
-## IDE Setup
-
-### VS Code Extensions (Recommended)
-
-- **REST Client** - Test API endpoints
-- **Thunder Client** - Alternative REST client
-- **Prettier** - Code formatter
-- **ESLint** - Linter
-- **TypeScript Vue Plugin** - Vue support
-- **Thunder Client** - Test APIs
-- **Docker** - Docker support
-- **Kubernetes** - K8s support
-
-### VS Code Settings
-
-Create `.vscode/settings.json`:
-```json
-{
-  "editor.defaultFormatter": "esbenp.prettier-vscode",
-  "editor.formatOnSave": true,
-  "editor.codeActionsOnSave": {
-    "source.fixAll.eslint": true
-  },
-  "search.exclude": {
-    "node_modules": true,
-    "dist": true
-  }
-}
-```
-
-## Performance Tips
-
-1. **Use TypeScript's strict mode** - Catch errors early
-2. **Enable hot reload** - `ts-node-dev` watches files
-3. **Use Redis cache** - For frequently accessed data
-4. **Index database columns** - For common queries
-5. **Use read replicas** - For reporting queries
-
-## Architecture Quick Reference
-
-```
-Request Flow:
-Client → API Gateway → Service → Database
-              ↓            ↓
-         (Auth Check) (Event Bus)
-              ↓            ↓
-         (Logging)    (Cache/Queue)
-
-Data Flow:
-Service A (Event) → Event Bus → Service B (Subscribe)
-                                    ↓
-                              Update Cache
-                              Update Database
-```
-
-## Production Checklist
-
-Before deploying to production:
-
-- [ ] All tests passing
-- [ ] No TypeScript errors
-- [ ] Environment variables configured
-- [ ] Database backups enabled
-- [ ] SSL/TLS certificates installed
-- [ ] Monitoring & alerts configured
-- [ ] Rate limiting enabled
-- [ ] Secrets manager integrated
-- [ ] Disaster recovery plan in place
-- [ ] Team trained on deployment process
 
 ---
 
-**Happy building! 🚀**
+## 🧪 API Testing Examples
+
+### 1. Login
+```bash
+curl -X POST http://localhost:3000/api/identity/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "admin@erp.local",
+    "password": "Admin@123!"
+  }' | jq .
+```
+
+### 2. Get Trial Balance
+```bash
+curl -X GET http://localhost:3000/api/accounting/trial-balance \
+  -H "Authorization: Bearer YOUR_TOKEN" | jq .
+```
+
+### 3. Create Customer
+```bash
+curl -X POST http://localhost:3000/api/sales/customers \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "New Company Ltd",
+    "email": "contact@newcompany.com",
+    "phone": "+1-555-1234"
+  }' | jq .
+```
+
+### 4. Create Invoice (advanced)
+```bash
+curl -X POST http://localhost:3000/api/sales/invoices \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customerId": "REPLACE_WITH_CUSTOMER_ID",
+    "invoiceDate": "2024-01-15",
+    "dueDate": "2024-02-15",
+    "lineItems": [
+      {
+        "description": "Service Fee",
+        "quantity": 1,
+        "unitPrice": 1000.00
+      }
+    ]
+  }' | jq .
+```
+
+---
+
+## 📁 Project Layout
+
+```
+backend/core/src/
+├── modules/                    # 7 business modules
+│   ├── accounting/             # GL, journals, reports
+│   ├── sales/                  # Invoices, customers
+│   ├── inventory/              # Stock tracking
+│   ├── procurement/            # POs, vendors
+│   ├── identity/               # Users, roles, auth
+│   ├── hr/                     # Payroll, employees
+│   └── analytics/              # Dashboards
+├── shared/                     # Infrastructure
+│   ├── database/               # ORM, migrations
+│   ├── events/                 # Event bus, queues
+│   ├── middleware/             # Auth, RBAC
+│   └── types.ts                # Shared types
+├── api/                        # API router
+├── index.ts                    # App factory
+├── server.ts                   # Entry point
+└── seed.ts                     # Demo data
+```
+
+---
+
+## 🛑 Troubleshooting
+
+### "Cannot connect to Docker daemon"
+```bash
+# Make sure Docker Desktop is running
+open /Applications/Docker.app
+
+# Or on Linux:
+sudo systemctl start docker
+```
+
+### "Port 5432 already in use"
+```bash
+# Stop other PostgreSQL instances
+docker compose down
+
+# Or use different port:
+# Edit docker-compose.yml and change 5432:5432 to 5433:5432
+```
+
+### "Database connection failed"
+```bash
+# Wait longer for postgres to start
+sleep 30
+
+# Check postgres is healthy
+docker compose logs postgres | grep "ready to accept connections"
+
+# Manually test connection
+docker compose exec postgres psql -U erp_user -c "SELECT 1"
+```
+
+### "npm run migrate fails"
+```bash
+# Check migrations file exists
+ls -la backend/core/src/shared/database/migrations.ts
+
+# Try full path
+docker compose exec backend npx tsx src/shared/database/migrate.ts
+
+# Check database exists
+docker compose exec postgres psql -l
+```
+
+### "API returns 500 error"
+```bash
+# Check backend logs for error details
+docker compose logs backend --tail 50
+
+# Check migrations ran successfully
+docker compose exec postgres psql -U erp_user -d erp_db -c "\dt" | wc -l
+# Should be > 20 tables
+
+# Restart backend
+docker compose restart backend
+```
+
+---
+
+## 💡 Pro Tips
+
+### Quick Testing with jq
+```bash
+# Format JSON responses nicely
+curl ... | jq .
+
+# Extract specific fields
+curl ... | jq '.data.id'
+
+# Filter arrays
+curl ... | jq '.data[] | select(.status=="active")'
+```
+
+### Keep a Terminal Tab for Logs
+```bash
+# In one terminal, keep logs flowing
+docker compose logs -f backend
+```
+
+### Use HTTP Client in IDE
+```
+# VS Code: Install "REST Client" extension
+# Create file: test.http
+
+### Login
+POST http://localhost:3000/api/identity/login
+Content-Type: application/json
+
+{
+  "email": "admin@erp.local",
+  "password": "Admin@123!"
+}
+
+### Save the token and use it:
+@token = your-token-here
+
+### Get trial balance
+GET http://localhost:3000/api/accounting/trial-balance
+Authorization: Bearer @token
+```
+
+---
+
+## 🎯 Your First Task
+
+1. **Get everything running** (follow steps 1-6 above)
+2. **Login and get a token:**
+   ```bash
+   curl -X POST http://localhost:3000/api/identity/login \
+     -H "Content-Type: application/json" \
+     -d '{"email":"admin@erp.local","password":"Admin@123!"}'
+   ```
+3. **Create a customer:**
+   ```bash
+   # Use your token from step 2
+   curl -X POST http://localhost:3000/api/sales/customers \
+     -H "Authorization: Bearer YOUR_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"name":"Test Company","email":"test@example.com","phone":"555-1234"}'
+   ```
+4. **Create an invoice for that customer:**
+   ```bash
+   # Use the customer ID from step 3
+   curl -X POST http://localhost:3000/api/sales/invoices \
+     -H "Authorization: Bearer YOUR_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "customerId":"CUSTOMER_ID_FROM_STEP_3",
+       "invoiceDate":"2024-01-16",
+       "dueDate":"2024-02-16",
+       "lineItems":[{"description":"Service","quantity":1,"unitPrice":500}]
+     }'
+   ```
+5. **Check the trial balance:**
+   ```bash
+   curl -X GET http://localhost:3000/api/accounting/trial-balance \
+     -H "Authorization: Bearer YOUR_TOKEN" | jq .
+   ```
+
+✅ **You should see:**
+- Customer created with ID
+- Invoice created with auto-generated number
+- Journal entries created automatically
+- Trial balance showing increased revenue and AR
+
+---
+
+## 📞 Need Help?
+
+1. **Check the error message** - Read docker compose logs
+2. **Google the error** - Most common issues have solutions
+3. **Check API.md** - Endpoint documentation
+4. **Check ARCHITECTURE.md** - Design decisions
+5. **Read the module code** - Well-commented source files
+
+---
+
+## ✅ Checklist
+
+Before moving to actual development:
+
+- [ ] Docker services running (`docker compose ps` shows all healthy)
+- [ ] Database migrated (`\dt` in postgres shows 23+ tables)
+- [ ] Demo data loaded (can login with admin@erp.local)
+- [ ] API responding (can get trial-balance)
+- [ ] Token works (Authorization header is accepted)
+- [ ] Can create a customer
+- [ ] Can create an invoice
+- [ ] Journal entries are auto-created
+- [ ] Read API.md documentation
+- [ ] Read ARCHITECTURE.md for design context
+
+---
+
+**You're now ready to start developing! 🚀**
+
+Questions? Check the docs. Want to add a feature? Read the module code first.
+
+Happy coding! 💻

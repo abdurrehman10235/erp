@@ -1,286 +1,1021 @@
 # API Documentation
 
-## Overview
-
-The ERP Platform provides a comprehensive REST API for all operations. All requests require authentication via JWT tokens.
+## Base URL
+```
+http://localhost:3000/api
+```
 
 ## Authentication
 
-### Getting a Token
+All endpoints except `/identity/register` and `/identity/login` require a Bearer token in the `Authorization` header:
 
 ```bash
-POST /api/v1/auth/login
-Content-Type: application/json
+Authorization: Bearer YOUR_JWT_TOKEN
+```
 
-{
-  "email": "user@example.com",
-  "password": "password"
-}
+---
 
-Response:
+## Identity Routes
+
+### 1. Register User
+**POST** `/identity/register`
+
+Create a new user account.
+
+**Request:**
+```json
 {
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": {
-    "id": "uuid",
-    "email": "user@example.com",
-    "roles": ["admin"]
-  }
+  "email": "user@company.com",
+  "password": "SecurePassword123!",
+  "name": "John Doe",
+  "tenantId": "company-tenant-001"
 }
 ```
 
-### Using the Token
-
-All subsequent requests must include the token in the Authorization header:
-
-```bash
-GET /api/v1/accounting/chart-of-accounts
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-```
-
-## Response Format
-
-All responses follow a consistent format:
-
-### Success Response
+**Response (201):**
 ```json
 {
   "success": true,
   "data": {
-    ...
-  },
-  "timestamp": "2024-01-15T10:30:00Z",
-  "requestId": "req-uuid"
-}
-```
-
-### Error Response
-```json
-{
-  "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Invalid request data",
-    "details": {
-      "field": ["error message"]
-    }
-  },
-  "timestamp": "2024-01-15T10:30:00Z",
-  "requestId": "req-uuid"
-}
-```
-
-## Pagination
-
-For list endpoints, use pagination parameters:
-
-```bash
-GET /api/v1/invoices?page=1&limit=20&sortBy=createdAt&sortOrder=desc
-```
-
-Response:
-```json
-{
-  "items": [...],
-  "total": 150,
-  "page": 1,
-  "limit": 20,
-  "totalPages": 8
-}
-```
-
-## API Endpoints
-
-### Accounting Service
-
-#### Chart of Accounts
-```
-GET    /api/v1/accounting/chart-of-accounts       - List accounts
-POST   /api/v1/accounting/chart-of-accounts       - Create account
-GET    /api/v1/accounting/chart-of-accounts/:id   - Get account details
-PUT    /api/v1/accounting/chart-of-accounts/:id   - Update account
-```
-
-#### Journal Entries
-```
-GET    /api/v1/accounting/journal-entries         - List entries
-POST   /api/v1/accounting/journal-entries         - Create entry
-GET    /api/v1/accounting/journal-entries/:id     - Get entry details
-POST   /api/v1/accounting/journal-entries/:id/reverse  - Reverse entry
-```
-
-#### Reports
-```
-POST   /api/v1/accounting/reports/trial-balance   - Generate trial balance
-POST   /api/v1/accounting/reports/income-statement  - Generate income statement
-POST   /api/v1/accounting/reports/balance-sheet   - Generate balance sheet
-POST   /api/v1/accounting/reports/cash-flow       - Generate cash flow statement
-```
-
-### Sales Service
-
-#### Customers
-```
-GET    /api/v1/sales/customers                    - List customers
-POST   /api/v1/sales/customers                    - Create customer
-GET    /api/v1/sales/customers/:id                - Get customer details
-PUT    /api/v1/sales/customers/:id                - Update customer
-```
-
-#### Invoices
-```
-GET    /api/v1/sales/invoices                     - List invoices
-POST   /api/v1/sales/invoices                     - Create invoice
-GET    /api/v1/sales/invoices/:id                 - Get invoice details
-PUT    /api/v1/sales/invoices/:id                 - Update invoice
-POST   /api/v1/sales/invoices/:id/send            - Send invoice
-POST   /api/v1/sales/invoices/:id/payment         - Record payment
-```
-
-### Inventory Service
-
-#### Products
-```
-GET    /api/v1/inventory/products                 - List products
-POST   /api/v1/inventory/products                 - Create product
-GET    /api/v1/inventory/products/:id             - Get product details
-PUT    /api/v1/inventory/products/:id             - Update product
-```
-
-#### Stock
-```
-GET    /api/v1/inventory/stock/:productId         - Get stock levels
-POST   /api/v1/inventory/stock/movement           - Record movement
-GET    /api/v1/inventory/stock/movements          - List movements
-```
-
-#### Warehouses
-```
-GET    /api/v1/inventory/warehouses               - List warehouses
-POST   /api/v1/inventory/warehouses               - Create warehouse
-GET    /api/v1/inventory/warehouses/:id           - Get warehouse details
-```
-
-### Identity Service
-
-#### Users
-```
-GET    /api/v1/identity/users                     - List users
-POST   /api/v1/identity/users                     - Create user
-GET    /api/v1/identity/users/:id                 - Get user details
-PUT    /api/v1/identity/users/:id                 - Update user
-DELETE /api/v1/identity/users/:id                 - Delete user
-```
-
-#### Roles
-```
-GET    /api/v1/identity/roles                     - List roles
-POST   /api/v1/identity/roles                     - Create role
-GET    /api/v1/identity/roles/:id                 - Get role details
-PUT    /api/v1/identity/roles/:id                 - Update role
-PUT    /api/v1/identity/roles/:id/permissions     - Update permissions
-```
-
-#### Permissions
-```
-GET    /api/v1/identity/permissions               - List permissions
-```
-
-## Error Codes
-
-| Code | HTTP Status | Description |
-|------|-------------|-------------|
-| INVALID_TOKEN | 401 | JWT token is invalid or expired |
-| UNAUTHORIZED | 403 | User lacks required permissions |
-| NOT_FOUND | 404 | Resource not found |
-| VALIDATION_ERROR | 400 | Request validation failed |
-| CONFLICT | 409 | Resource already exists |
-| INTERNAL_ERROR | 500 | Server error |
-| SERVICE_UNAVAILABLE | 503 | Service is temporarily unavailable |
-
-## Rate Limiting
-
-API requests are rate-limited based on subscription plan:
-
-- **Starter**: 100 requests/minute
-- **Professional**: 500 requests/minute
-- **Enterprise**: 2000 requests/minute
-
-Rate limit headers:
-```
-X-RateLimit-Limit: 100
-X-RateLimit-Remaining: 95
-X-RateLimit-Reset: 1705321800
-```
-
-## Webhook Events
-
-The API supports webhooks for real-time notifications:
-
-### Event Types
-- `invoice.created`
-- `invoice.paid`
-- `invoice.overdue`
-- `order.created`
-- `order.shipped`
-- `stock.low`
-- `user.created`
-- `user.deleted`
-
-### Webhook Headers
-Webhooks include verification headers:
-```
-X-Webhook-Signature: sha256=...
-X-Webhook-Id: webhook-uuid
-X-Webhook-Timestamp: 1705321800
-```
-
-### Example Webhook Payload
-```json
-{
-  "webhookId": "webhook-uuid",
-  "eventType": "invoice.created",
-  "timestamp": "2024-01-15T10:30:00Z",
-  "data": {
-    "invoiceId": "invoice-uuid",
-    "customerId": "customer-uuid",
-    "amount": 1000.00
+    "id": "uuid",
+    "tenantId": "company-tenant-001",
+    "email": "user@company.com",
+    "name": "John Doe",
+    "isActive": true,
+    "createdAt": "2024-01-15T10:30:00Z"
   }
 }
 ```
 
-## SDK Usage
+---
 
-### JavaScript/TypeScript
+### 2. Login
+**POST** `/identity/login`
 
-```typescript
-import { ERPClient } from '@erp/sdk';
+Authenticate user and receive JWT token.
 
-const client = new ERPClient({
-  apiUrl: 'https://api.erp.example.com',
-  apiKey: 'your-api-key',
-});
-
-// Create invoice
-const invoice = await client.sales.createInvoice({
-  customerId: 'customer-uuid',
-  items: [...],
-  dueDate: new Date(),
-});
-
-// Get accounting reports
-const report = await client.accounting.generateIncomeStatement({
-  startDate: new Date('2024-01-01'),
-  endDate: new Date('2024-01-31'),
-});
+**Request:**
+```json
+{
+  "email": "user@company.com",
+  "password": "SecurePassword123!"
+}
 ```
 
-## Changelog
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "id": "uuid",
+      "email": "user@company.com",
+      "name": "John Doe",
+      "roles": ["admin", "accounting"]
+    }
+  }
+}
+```
 
-### v1.0.0 (2024-01-15)
-- Initial release
-- Core services: Identity, Accounting, Sales, Inventory, Procurement, HR, Analytics
+**Token Structure (decoded):**
+```json
+{
+  "userId": "uuid",
+  "tenantId": "company-tenant-001",
+  "email": "user@company.com",
+  "roles": ["admin"],
+  "permissions": ["create:invoice", "record:payment"],
+  "iat": 1705316400,
+  "exp": 1705402800
+}
+```
 
-### v1.1.0 (planned)
-- Webhook support
-- Advanced reporting
-- AI-powered insights
+---
+
+### 3. Create Role
+**POST** `/identity/roles`
+
+Create a new role. Requires `admin` role or `create:role` permission.
+
+**Request:**
+```json
+{
+  "name": "finance_manager",
+  "description": "Finance department manager"
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "tenantId": "company-tenant-001",
+    "name": "finance_manager",
+    "description": "Finance department manager",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 4. Assign Role to User
+**POST** `/identity/users/:userId/roles/:roleId`
+
+Assign a role to a user.
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "Role assigned"
+}
+```
+
+---
+
+## Accounting Routes
+
+### 5. Post Journal Entry
+**POST** `/accounting/entries`
+
+Create and post a journal entry. Must balance (debit = credit).
+
+**Request:**
+```json
+{
+  "entryDate": "2024-01-15",
+  "description": "Office supplies purchase",
+  "lineItems": [
+    {
+      "chartOfAccountId": "acct-supplies-uuid",
+      "debit": 500.00,
+      "credit": 0.00
+    },
+    {
+      "chartOfAccountId": "acct-cash-uuid",
+      "debit": 0.00,
+      "credit": 500.00
+    }
+  ]
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "tenantId": "company-tenant-001",
+    "entryDate": "2024-01-15",
+    "description": "Office supplies purchase",
+    "status": "posted",
+    "totalDebit": 500.00,
+    "totalCredit": 500.00,
+    "createdBy": "user-uuid",
+    "postedAt": "2024-01-15T10:30:00Z",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400 Bad Request` - Debit != Credit
+- `404 Not Found` - Account not found
+
+---
+
+### 6. Get Account Ledger
+**GET** `/accounting/ledger/:accountId`
+
+Get ledger entries for an account.
+
+**Query Parameters:**
+- `startDate` (optional): ISO date format
+- `endDate` (optional): ISO date format
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "accountId": "acct-uuid",
+      "journalEntryId": "entry-uuid",
+      "debit": 500.00,
+      "credit": 0.00,
+      "balance": 500.00,
+      "createdAt": "2024-01-15T10:30:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### 7. Get Trial Balance
+**GET** `/accounting/trial-balance`
+
+Get trial balance with all accounts and their debit/credit totals.
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "acct-uuid",
+      "accountNumber": "1000",
+      "accountName": "Cash",
+      "accountType": "asset",
+      "normalBalance": "debit",
+      "totalDebit": 10000.00,
+      "totalCredit": 5000.00
+    },
+    {
+      "id": "acct-uuid",
+      "accountNumber": "4000",
+      "accountName": "Sales Revenue",
+      "accountType": "income",
+      "normalBalance": "credit",
+      "totalDebit": 0.00,
+      "totalCredit": 15000.00
+    }
+  ]
+}
+```
+
+---
+
+## Sales Routes
+
+### 8. Create Customer
+**POST** `/sales/customers`
+
+Create a new customer. Requires `create:customer` permission.
+
+**Request:**
+```json
+{
+  "name": "Acme Corporation",
+  "email": "contact@acme.com",
+  "phone": "+1-555-0001"
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "cust-uuid",
+    "tenantId": "company-tenant-001",
+    "name": "Acme Corporation",
+    "email": "contact@acme.com",
+    "phone": "+1-555-0001",
+    "status": "active",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 9. Create Invoice
+**POST** `/sales/invoices`
+
+Create invoice with automatic journal entries and stock reservation. Requires `create:invoice` permission.
+
+**Request:**
+```json
+{
+  "customerId": "cust-uuid",
+  "invoiceDate": "2024-01-15",
+  "dueDate": "2024-02-15",
+  "lineItems": [
+    {
+      "description": "Widget A - Premium",
+      "quantity": 10,
+      "unitPrice": 99.99,
+      "productId": "prod-uuid",
+      "warehouseId": "warehouse-main"
+    },
+    {
+      "description": "Installation Service",
+      "quantity": 1,
+      "unitPrice": 500.00
+    }
+  ]
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "inv-uuid",
+    "tenantId": "company-tenant-001",
+    "customerId": "cust-uuid",
+    "invoiceNumber": "INV-1705316400",
+    "invoiceDate": "2024-01-15",
+    "dueDate": "2024-02-15",
+    "subtotal": 1499.90,
+    "tax": 149.99,
+    "total": 1649.89,
+    "status": "draft",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+**Side Effects:**
+- Creates journal entry: DR Account Receivable, CR Sales Revenue
+- Reserves stock for items with productId
+- Enqueues email notification job
+
+**Errors:**
+- `400 Bad Request` - Insufficient stock
+- `404 Not Found` - Customer/Product not found
+
+---
+
+### 10. Record Payment
+**POST** `/sales/invoices/:invoiceId/payment`
+
+Record payment for invoice. Updates AR and creates journal entry. Requires `record:payment` permission.
+
+**Request:**
+```json
+{
+  "amount": 1649.89,
+  "paymentMethod": "bank_transfer"
+}
+```
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "Payment recorded"
+}
+```
+
+**Side Effects:**
+- Updates invoice status to "paid"
+- Creates journal entry: DR Cash, CR Account Receivable
+- Emits `invoice.paid` event
+- Releases stock reservation
+
+---
+
+### 11. Get Invoice
+**GET** `/sales/invoices/:invoiceId`
+
+Get invoice with line items.
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "inv-uuid",
+    "customerId": "cust-uuid",
+    "invoiceNumber": "INV-1705316400",
+    "total": 1649.89,
+    "status": "draft",
+    "lineItems": [
+      {
+        "id": "line-uuid",
+        "description": "Widget A",
+        "quantity": 10,
+        "unitPrice": 99.99,
+        "lineTotal": 999.90
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Inventory Routes
+
+### 12. Get Stock Level
+**GET** `/inventory/stock/:productId?warehouseId=warehouse-main`
+
+Get current stock level for product.
+
+**Query Parameters:**
+- `warehouseId` (required): Warehouse ID
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "stock-uuid",
+    "tenantId": "company-tenant-001",
+    "productId": "prod-uuid",
+    "warehouseId": "warehouse-main",
+    "quantity": 95,
+    "reservedQuantity": 5,
+    "lastUpdated": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 13. Record Stock Movement
+**POST** `/inventory/movements`
+
+Record stock in/out/adjustment/transfer. Requires `record:stock_movement` permission.
+
+**Request:**
+```json
+{
+  "productId": "prod-uuid",
+  "warehouseId": "warehouse-main",
+  "movementType": "in",
+  "quantity": 50,
+  "reference": {
+    "type": "PO",
+    "id": "po-12345"
+  }
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "move-uuid",
+    "tenantId": "company-tenant-001",
+    "productId": "prod-uuid",
+    "warehouseId": "warehouse-main",
+    "movementType": "in",
+    "quantity": 50,
+    "reference": {
+      "type": "PO",
+      "id": "po-12345"
+    },
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+**Movement Types:**
+- `in` - Stock received (increases quantity)
+- `out` - Stock issued (decreases quantity)
+- `adjustment` - Count adjustment
+- `transfer` - Movement between warehouses
+
+---
+
+### 14. Get Low Stock Warnings
+**GET** `/inventory/low-stock`
+
+Get all products below reorder point.
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "productId": "prod-uuid",
+      "warehouseId": "warehouse-main",
+      "quantity": 5,
+      "reorderPoint": 20,
+      "shortfall": 15
+    }
+  ]
+}
+```
+
+---
+
+## Procurement Routes
+
+### 15. Create Vendor
+**POST** `/procurement/vendors`
+
+Create vendor record. Requires `create:vendor` permission.
+
+**Request:**
+```json
+{
+  "name": "Premium Supplies Inc",
+  "contactPerson": "John Smith",
+  "email": "orders@premiumsupplies.com",
+  "terms": "Net 30"
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "vendor-uuid",
+    "tenantId": "company-tenant-001",
+    "name": "Premium Supplies Inc",
+    "contactPerson": "John Smith",
+    "email": "orders@premiumsupplies.com",
+    "terms": "Net 30",
+    "isActive": true,
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 16. Create Purchase Order
+**POST** `/procurement/purchase-orders`
+
+Create PO with line items. Requires `create:purchase_order` permission.
+
+**Request:**
+```json
+{
+  "vendorId": "vendor-uuid",
+  "items": [
+    {
+      "productId": "prod-uuid",
+      "quantity": 50,
+      "unitPrice": 25.00
+    }
+  ]
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "po-uuid",
+    "tenantId": "company-tenant-001",
+    "vendorId": "vendor-uuid",
+    "poNumber": "PO-1705316400",
+    "total": 1250.00,
+    "status": "draft",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 17. Receive Purchase Order
+**POST** `/procurement/purchase-orders/:poId/receive`
+
+Receive all items in PO. Creates stock movements and AP entry. Requires `receive:purchase_order` permission.
+
+**Request:**
+```json
+{
+  "warehouseId": "warehouse-main"
+}
+```
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "PO received"
+}
+```
+
+**Side Effects:**
+- Updates PO status to "received"
+- Creates stock in movements
+- Updates stock levels
+- Creates journal entry: DR Inventory, CR Accounts Payable
+
+---
+
+## HR Routes
+
+### 18. Create Employee
+**POST** `/hr/employees`
+
+Create employee record. Requires `create:employee` permission.
+
+**Request:**
+```json
+{
+  "email": "john@company.com",
+  "firstName": "John",
+  "lastName": "Sales",
+  "department": "Sales",
+  "position": "Sales Representative",
+  "salary": 50000.00
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "emp-uuid",
+    "tenantId": "company-tenant-001",
+    "email": "john@company.com",
+    "firstName": "John",
+    "lastName": "Sales",
+    "department": "Sales",
+    "position": "Sales Representative",
+    "salary": 50000.00,
+    "status": "active",
+    "hireDate": "2024-01-15",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 19. Request Leave
+**POST** `/hr/leave`
+
+Request leave. Requires `request:leave` permission.
+
+**Request:**
+```json
+{
+  "employeeId": "emp-uuid",
+  "startDate": "2024-02-01",
+  "endDate": "2024-02-10",
+  "reason": "Personal leave"
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "leave-uuid",
+    "employeeId": "emp-uuid",
+    "startDate": "2024-02-01",
+    "endDate": "2024-02-10",
+    "days": 10,
+    "reason": "Personal leave",
+    "status": "pending",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 20. Record Attendance
+**POST** `/hr/attendance`
+
+Record employee attendance. Requires `record:attendance` permission.
+
+**Request:**
+```json
+{
+  "employeeId": "emp-uuid",
+  "date": "2024-01-15",
+  "status": "present"
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "att-uuid",
+    "employeeId": "emp-uuid",
+    "date": "2024-01-15",
+    "status": "present",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+**Status Values:**
+- `present`
+- `absent`
+- `leave`
+
+---
+
+### 21. Calculate Payroll
+**POST** `/hr/payroll/calculate`
+
+Calculate payroll for month. Requires `calculate:payroll` permission.
+
+**Request:**
+```json
+{
+  "month": "2024-01-01"
+}
+```
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "payroll-uuid",
+      "employeeId": "emp-uuid",
+      "month": "2024-01-01",
+      "grossSalary": 4166.67,
+      "tax": 625.00,
+      "netSalary": 3541.67,
+      "daysWorked": 20,
+      "status": "calculated",
+      "createdAt": "2024-01-31T14:30:00Z"
+    }
+  ]
+}
+```
+
+---
+
+## Analytics Routes
+
+### 22. Get Revenue Report
+**GET** `/analytics/revenue?startDate=2024-01-01&endDate=2024-01-31`
+
+Get daily revenue breakdown.
+
+**Query Parameters:**
+- `startDate` (required): ISO date
+- `endDate` (required): ISO date
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "date": "2024-01-15",
+      "revenue": 5000.00
+    },
+    {
+      "date": "2024-01-16",
+      "revenue": 3500.00
+    }
+  ]
+}
+```
+
+---
+
+### 23. Get Expense Report
+**GET** `/analytics/expenses?startDate=2024-01-01&endDate=2024-01-31`
+
+Get expense breakdown by category.
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "date": "2024-01-15",
+      "accountName": "Salaries & Wages",
+      "amount": 2000.00
+    },
+    {
+      "date": "2024-01-16",
+      "accountName": "Office Supplies",
+      "amount": 150.00
+    }
+  ]
+}
+```
+
+---
+
+### 24. Get Sales Summary
+**GET** `/analytics/sales-summary?month=2024-01-01`
+
+Get monthly sales totals.
+
+**Query Parameters:**
+- `month` (required): ISO date (day value ignored)
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "count": 145,
+    "total": 45230.50
+  }
+}
+```
+
+---
+
+### 25. Get Inventory Summary
+**GET** `/analytics/inventory`
+
+Get inventory by warehouse.
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "warehouseId": "warehouse-main",
+      "productCount": 45,
+      "totalQuantity": 2350
+    },
+    {
+      "warehouseId": "warehouse-secondary",
+      "productCount": 30,
+      "totalQuantity": 890
+    }
+  ]
+}
+```
+
+---
+
+### 26. Get Cash Flow
+**GET** `/analytics/cash-flow?month=2024-01-01`
+
+Get monthly cash flow.
+
+**Query Parameters:**
+- `month` (required): ISO date
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "inflows": 25000.00,
+    "outflows": 18000.00,
+    "netCashFlow": 7000.00
+  }
+}
+```
+
+---
+
+## Error Responses
+
+All endpoints return error responses in this format:
+
+**401 Unauthorized:**
+```json
+{
+  "success": false,
+  "error": "Invalid or expired token"
+}
+```
+
+**403 Forbidden:**
+```json
+{
+  "success": false,
+  "error": "Permission denied: create:invoice"
+}
+```
+
+**404 Not Found:**
+```json
+{
+  "success": false,
+  "error": "Resource not found"
+}
+```
+
+**400 Bad Request:**
+```json
+{
+  "success": false,
+  "error": "Debit (500) does not equal Credit (450)"
+}
+```
+
+**500 Internal Server Error:**
+```json
+{
+  "success": false,
+  "error": "Internal server error"
+}
+```
+
+---
+
+## Rate Limiting
+
+Currently no rate limiting. Consider implementing for production:
+
+```typescript
+import rateLimit from 'express-rate-limit';
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100 // limit each IP to 100 requests per windowMs
+});
+
+app.use('/api/', limiter);
+```
+
+---
+
+## Pagination
+
+For large result sets, implement pagination:
+
+```
+GET /api/sales/invoices?page=1&limit=50
+```
+
+Response includes:
+
+```json
+{
+  "success": true,
+  "data": [...],
+  "pagination": {
+    "page": 1,
+    "limit": 50,
+    "total": 250,
+    "pages": 5
+  }
+}
+```
+
+---
+
+## Webhooks
+
+Optional future feature for real-time notifications:
+
+```
+POST /webhooks/subscribe
+Body: {
+  "event": "invoice.created",
+  "url": "https://your-app.com/webhook"
+}
+```
+
+---
+
+## Testing
+
+### cURL Examples
+
+**Login and Get Token:**
+```bash
+TOKEN=$(curl -s -X POST http://localhost:3000/api/identity/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@erp.local","password":"Admin@123!"}' \
+  | jq -r '.data.token')
+
+echo "Token: $TOKEN"
+```
+
+**Create Invoice:**
+```bash
+curl -X POST http://localhost:3000/api/sales/invoices \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @invoice.json
+```
+
+### Postman Collection
+
+Import this [Postman collection](./postman-collection.json) for all endpoints with pre-configured requests.
+
+---
+
+## Rate Limiting (Optional)
+
+```typescript
+import rateLimit from 'express-rate-limit';
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100
+});
+
+app.use('/api/', limiter);
+```
+
+---
+
+**Last Updated:** 2024-01-15  
+**API Version:** 1.0.0
