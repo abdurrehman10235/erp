@@ -68,30 +68,10 @@ export async function createApp(databaseUrl: string, redisUrl: string, jwtSecret
  * Cross-module event handling for accounting integration
  */
 function setupEventSubscribers(eventBus: EventBus, db: any): void {
-  // When invoice is created, create journal entries
+  // Invoice journal entries are created by the 'create_invoice_journal_entry'
+  // queue handler (with proper line items) — the subscriber only logs.
   eventBus.subscribe('invoice.created', async (event: any) => {
-    try {
-      const { id, customerId, total } = event;
-
-      // Create journal entry: DR Account Receivable, CR Revenue
-      await db('journal_entries').insert({
-        id: require('uuid').v4(),
-        tenantId: event.tenantId,
-        entryDate: new Date(),
-        description: `Invoice ${id} created`,
-        status: 'posted',
-        totalDebit: total,
-        totalCredit: total,
-        createdBy: event.userId,
-        postedBy: event.userId,
-        postedAt: new Date(),
-        createdAt: new Date(),
-      });
-
-      console.log(`✓ Journal entry created for invoice ${id}`);
-    } catch (error) {
-      console.error('Error creating journal entry for invoice:', error);
-    }
+    console.log(`✓ Invoice ${event.id} created`);
   });
 
   // When stock movement occurs, potentially trigger reorder
@@ -101,10 +81,10 @@ function setupEventSubscribers(eventBus: EventBus, db: any): void {
 
       // Check if below reorder point
       const stock = await db('stock_levels')
-        .where({ productId, warehouseId })
+        .where({ tenant_id: event.tenantId, product_id: productId, warehouse_id: warehouseId })
         .first();
 
-      if (stock && stock.quantity - quantity < stock.reorderPoint) {
+      if (stock && stock.quantity - quantity < stock.reorder_point) {
         // Emit low stock alert
         await eventBus.emit('stock.low_alert', { productId, warehouseId }, event.tenantId, event.userId);
         console.log(`⚠ Low stock alert for product ${productId}`);
@@ -114,30 +94,10 @@ function setupEventSubscribers(eventBus: EventBus, db: any): void {
     }
   });
 
-  // When payment is recorded, update invoice status
+  // Payment journal entries are created by the 'create_payment_journal_entry'
+  // queue handler (with proper line items) — the subscriber only logs.
   eventBus.subscribe('invoice.paid', async (event: any) => {
-    try {
-      const { invoiceId } = event;
-
-      // Create journal entry: DR Cash, CR Accounts Receivable
-      await db('journal_entries').insert({
-        id: require('uuid').v4(),
-        tenantId: event.tenantId,
-        entryDate: new Date(),
-        description: `Payment received for invoice ${invoiceId}`,
-        status: 'posted',
-        totalDebit: event.amount,
-        totalCredit: event.amount,
-        createdBy: event.userId,
-        postedBy: event.userId,
-        postedAt: new Date(),
-        createdAt: new Date(),
-      });
-
-      console.log(`✓ Journal entry created for payment on invoice ${invoiceId}`);
-    } catch (error) {
-      console.error('Error creating journal entry for payment:', error);
-    }
+    console.log(`✓ Payment received for invoice ${event.invoiceId}`);
   });
 
   // When PO is received, create stock movements
@@ -162,10 +122,10 @@ function setupQueueHandlers(queue: Queue, db: any, eventBus: EventBus): void {
 
       // Get chart of account IDs (would be seeded data)
       const arAccount = await db('chart_of_accounts')
-        .where({ tenantId, accountName: 'Accounts Receivable' })
+        .where({ tenant_id: tenantId, account_name: 'Accounts Receivable' })
         .first();
       const revenueAccount = await db('chart_of_accounts')
-        .where({ tenantId, accountName: 'Sales Revenue' })
+        .where({ tenant_id: tenantId, account_name: 'Sales Revenue' })
         .first();
 
       if (!arAccount || !revenueAccount) {
@@ -176,31 +136,31 @@ function setupQueueHandlers(queue: Queue, db: any, eventBus: EventBus): void {
       const entryId = require('uuid').v4();
       await db('journal_entries').insert({
         id: entryId,
-        tenantId,
-        entryDate: new Date(),
+        tenant_id: tenantId,
+        entry_date: new Date(),
         description: `Invoice ${invoiceId} - AR`,
         status: 'posted',
-        totalDebit: amount,
-        totalCredit: amount,
-        createdBy: userId,
-        postedBy: userId,
-        postedAt: new Date(),
-        createdAt: new Date(),
+        total_debit: amount,
+        total_credit: amount,
+        created_by: userId,
+        posted_by: userId,
+        posted_at: new Date(),
+        created_at: new Date(),
       });
 
       // Create line items
       await db('journal_line_items').insert({
         id: require('uuid').v4(),
-        journalEntryId: entryId,
-        chartOfAccountId: arAccount.id,
+        journal_entry_id: entryId,
+        chart_of_account_id: arAccount.id,
         debit: amount,
         credit: 0,
       });
 
       await db('journal_line_items').insert({
         id: require('uuid').v4(),
-        journalEntryId: entryId,
-        chartOfAccountId: revenueAccount.id,
+        journal_entry_id: entryId,
+        chart_of_account_id: revenueAccount.id,
         debit: 0,
         credit: amount,
       });
@@ -219,10 +179,10 @@ function setupQueueHandlers(queue: Queue, db: any, eventBus: EventBus): void {
 
       // Get accounts
       const cashAccount = await db('chart_of_accounts')
-        .where({ tenantId, accountName: 'Cash' })
+        .where({ tenant_id: tenantId, account_name: 'Cash' })
         .first();
       const arAccount = await db('chart_of_accounts')
-        .where({ tenantId, accountName: 'Accounts Receivable' })
+        .where({ tenant_id: tenantId, account_name: 'Accounts Receivable' })
         .first();
 
       if (!cashAccount || !arAccount) {
@@ -233,31 +193,31 @@ function setupQueueHandlers(queue: Queue, db: any, eventBus: EventBus): void {
       const entryId = require('uuid').v4();
       await db('journal_entries').insert({
         id: entryId,
-        tenantId,
-        entryDate: new Date(),
+        tenant_id: tenantId,
+        entry_date: new Date(),
         description: `Payment for invoice ${invoiceId}`,
         status: 'posted',
-        totalDebit: amount,
-        totalCredit: amount,
-        createdBy: userId,
-        postedBy: userId,
-        postedAt: new Date(),
-        createdAt: new Date(),
+        total_debit: amount,
+        total_credit: amount,
+        created_by: userId,
+        posted_by: userId,
+        posted_at: new Date(),
+        created_at: new Date(),
       });
 
       // Create line items
       await db('journal_line_items').insert({
         id: require('uuid').v4(),
-        journalEntryId: entryId,
-        chartOfAccountId: cashAccount.id,
+        journal_entry_id: entryId,
+        chart_of_account_id: cashAccount.id,
         debit: amount,
         credit: 0,
       });
 
       await db('journal_line_items').insert({
         id: require('uuid').v4(),
-        journalEntryId: entryId,
-        chartOfAccountId: arAccount.id,
+        journal_entry_id: entryId,
+        chart_of_account_id: arAccount.id,
         debit: 0,
         credit: amount,
       });

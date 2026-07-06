@@ -65,12 +65,13 @@ export class ProcurementService {
     try {
       // Calculate total
       const total = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+      const poNumber = `PO-${Date.now()}`;
 
       const po = {
         id: poId,
         tenantId,
         vendorId,
-        poNumber: `PO-${Date.now()}`,
+        poNumber,
         total,
         status: 'draft',
         createdBy: userId,
@@ -81,7 +82,7 @@ export class ProcurementService {
         id: poId,
         tenant_id: tenantId,
         vendor_id: vendorId,
-        po_number: `PO-${Date.now()}`,
+        po_number: poNumber,
         total,
         status: 'draft',
         created_by: userId,
@@ -115,7 +116,7 @@ export class ProcurementService {
   /**
    * Receive purchase order items
    */
-  async receivePocreateducts(
+  async receivePurchaseOrder(
     tenantId: string,
     poId: string,
     warehouseId: string,
@@ -128,15 +129,15 @@ export class ProcurementService {
     try {
       // Get PO items
       const poItems = await trx('po_line_items')
-        .where({ purchaseOrderId: poId })
+        .where({ purchase_order_id: poId })
         .select();
 
-      // Create stock movements
+      // Create stock movements (DB rows come back snake_case)
       for (const item of poItems) {
         await trx('stock_movements').insert({
           id: uuid(),
           tenant_id: tenantId,
-          product_id: item.productId,
+          product_id: item.product_id,
           warehouse_id: warehouseId,
           movement_type: 'in',
           quantity: item.quantity,
@@ -146,18 +147,18 @@ export class ProcurementService {
 
         // Update stock level
         const existing = await trx('stock_levels')
-          .where({ tenantId, productId: item.productId, warehouseId })
+          .where({ tenant_id: tenantId, product_id: item.product_id, warehouse_id: warehouseId })
           .first();
 
         if (existing) {
           await trx('stock_levels')
-            .where({ tenantId, productId: item.productId, warehouseId })
+            .where({ tenant_id: tenantId, product_id: item.product_id, warehouse_id: warehouseId })
             .increment('quantity', item.quantity);
         } else {
           await trx('stock_levels').insert({
             id: uuid(),
             tenant_id: tenantId,
-            product_id: item.productId,
+            product_id: item.product_id,
             warehouse_id: warehouseId,
             quantity: item.quantity,
             reserved_quantity: 0,
@@ -168,7 +169,7 @@ export class ProcurementService {
 
       // Update PO status
       await trx('purchase_orders')
-        .where({ tenantId, id: poId })
+        .where({ tenant_id: tenantId, id: poId })
         .update({ status: 'received' });
 
       await trx.commit();
@@ -213,7 +214,7 @@ export function createProcurementRoutes(procurementService: ProcurementService) 
     // POST /procurement/purchase-orders/:id/receive
     receivePO: async (req: Request, res: Response) => {
       const { warehouseId } = req.body;
-      await procurementService.receivePocreateducts(
+      await procurementService.receivePurchaseOrder(
         req.context!.tenantId,
         req.params.id,
         warehouseId,

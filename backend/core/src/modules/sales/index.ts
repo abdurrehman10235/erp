@@ -72,13 +72,14 @@ export class SalesService {
       const subtotal = lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
       const tax = subtotal * 0.1; // 10% tax
       const total = subtotal + tax;
+      const invoiceNumber = `INV-${Date.now()}`;
 
       // Create invoice
       const invoice: Invoice = {
         id: invoiceId as any,
         tenantId,
         customerId: customerId as any,
-        invoiceNumber: `INV-${Date.now()}`,
+        invoiceNumber,
         invoiceDate,
         dueDate,
         subtotal,
@@ -92,7 +93,7 @@ export class SalesService {
         id: invoiceId,
         tenant_id: tenantId,
         customer_id: customerId,
-        invoice_number: `INV-${Date.now()}`,
+        invoice_number: invoiceNumber,
         invoice_date: invoiceDate,
         due_date: dueDate,
         subtotal,
@@ -127,9 +128,9 @@ export class SalesService {
         // Reserve stock if product linked
         if (item.productId && item.warehouseId) {
           await trx('stock_levels')
-            .where({ tenantId, productId: item.productId, warehouseId: item.warehouseId })
+            .where({ tenant_id: tenantId, product_id: item.productId, warehouse_id: item.warehouseId })
             .update({
-              reservedQuantity: trx.raw('reserved_quantity + ?', [item.quantity]),
+              reserved_quantity: trx.raw('reserved_quantity + ?', [item.quantity]),
             });
         }
       }
@@ -169,21 +170,21 @@ export class SalesService {
 
     // Update invoice status
     await db('invoices')
-      .where({ tenantId, id: invoiceId })
+      .where({ tenant_id: tenantId, id: invoiceId })
       .update({
         status: 'paid',
-        updatedAt: new Date(),
+        updated_at: new Date(),
       });
 
     // Create payment record
     await db('payments').insert({
       id: uuid(),
-      tenantId,
-      invoiceId,
+      tenant_id: tenantId,
+      invoice_id: invoiceId,
       amount,
-      paymentMethod,
-      paymentDate: new Date(),
-      createdAt: new Date(),
+      payment_method: paymentMethod,
+      payment_date: new Date(),
+      created_at: new Date(),
     });
 
     // Emit payment event
@@ -204,13 +205,13 @@ export class SalesService {
   async getInvoice(tenantId: string, invoiceId: string): Promise<any> {
     const db = getDB();
     const invoice = await db('invoices')
-      .where({ tenantId, id: invoiceId })
+      .where({ tenant_id: tenantId, id: invoiceId })
       .first();
 
     if (!invoice) return null;
 
     const lineItems = await db('invoice_line_items')
-      .where({ invoiceId })
+      .where({ invoice_id: invoiceId })
       .select();
 
     return { ...invoice, lineItems };
