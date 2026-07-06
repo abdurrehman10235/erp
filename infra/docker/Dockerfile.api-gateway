@@ -1,0 +1,22 @@
+# Global API Gateway Config
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy root files
+COPY package.json package-lock.json ./
+COPY tsconfig.json ./
+COPY backend/services/api-gateway ./backend/services/api-gateway
+COPY backend/libs ./backend/libs
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Build
+RUN npm run build --filter=@erp/api-gateway
+
+# Runtime
+EXPOSE 3001
+ENV NODE_ENV=production
+
+CMD ["node", "backend/services/api-gateway/dist/index.js"]

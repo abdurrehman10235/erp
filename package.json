@@ -1,0 +1,38 @@
+{
+  "name": "erp-platform",
+  "version": "1.0.0",
+  "description": "Enterprise Resource Planning Platform - Modular Monolith, Production-Ready",
+  "private": true,
+  "author": "ERP Team",
+  "license": "PROPRIETARY",
+  "workspaces": [
+    "backend/core",
+    "backend/worker"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w backend/core\" \"npm run dev -w backend/worker\"",
+    "dev:core": "npm run dev -w backend/core",
+    "dev:worker": "npm run dev -w backend/worker",
+    "dev:frontend": "npm run dev -w frontend/apps/web",
+    "dev:all": "concurrently \"npm run dev -w backend/core\" \"npm run dev -w backend/worker\" \"npm run dev -w frontend/apps/web\"",
+    "dev:ai": "npm run dev -w backend/ai",
+    "build": "npm run build -w backend/core && npm run build -w backend/worker",
+    "test": "npm run test -w backend/core",
+    "lint": "npm run lint -w backend/core",
+    "format": "prettier --write .",
+    "docker:up": "docker-compose -f infra/docker-compose.yml up -d",
+    "docker:down": "docker-compose -f infra/docker-compose.yml down",
+    "docker:logs": "docker-compose -f infra/docker-compose.yml logs -f",
+    "migrate": "npm run migrate -w backend/core"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.0",
+    "prettier": "^3.0.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  }
+}
