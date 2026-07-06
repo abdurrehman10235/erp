@@ -8,6 +8,7 @@ import { getDB } from '../../shared/database';
 import * as bcrypt from 'bcrypt';
 import * as jwt from 'jsonwebtoken';
 import { User, Role, Permission } from '../../shared/types';
+import { invalidateAuthCache } from '../../shared/middleware/auth';
 import { v4 as uuid } from 'uuid';
 
 export class IdentityService {
@@ -63,7 +64,7 @@ export class IdentityService {
     const db = getDB();
     const user = await db('users').where({ email }).first();
 
-    if (!user) return null;
+    if (!user || !user.is_active) return null;
 
     const isValid = await bcrypt.compare(password, user.password_hash);
     if (!isValid) return null;
@@ -91,7 +92,7 @@ export class IdentityService {
         permissions: permissions.map((p: any) => p.name),
       },
       this.jwtSecret,
-      { expiresIn: '24h' },
+      { expiresIn: (process.env.JWT_EXPIRY || '24h') as any },
     );
 
     const { password_hash: _, ...userWithoutPassword } = user;
@@ -140,6 +141,7 @@ export class IdentityService {
         role_id: roleId,
         tenant_id: tenantId,
       });
+      invalidateAuthCache(userId);
     }
   }
 
@@ -213,11 +215,41 @@ export class IdentityService {
 // API Routes
 export function createIdentityRoutes(identityService: IdentityService) {
   return {
-    // POST /identity/register
+    // POST /identity/register — creates a NEW tenant. The tenant id is
+    // generated server-side; accepting it from the request body would let
+    // anyone register themselves into an existing tenant.
     register: async (req: Request, res: Response) => {
       try {
-        const { email, password, name, tenantId } = req.body;
+        const { email, password, name } = req.body;
+
+        if (!email || !password || !name) {
+          return res.status(400).json({ success: false, error: 'email, password and name are required' });
+        }
+        if (typeof password !== 'string' || password.length < 8) {
+          return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
+        }
+
+        const tenantId = uuid();
         const user = await identityService.createUser(tenantId, email, password, name);
+        res.json({ success: true, data: user });
+      } catch (error: any) {
+        res.status(400).json({ success: false, error: error.message });
+      }
+    },
+
+    // POST /identity/users — invite/create a user in the caller's tenant
+    createUser: async (req: Request, res: Response) => {
+      try {
+        const { email, password, name } = req.body;
+
+        if (!email || !password || !name) {
+          return res.status(400).json({ success: false, error: 'email, password and name are required' });
+        }
+        if (typeof password !== 'string' || password.length < 8) {
+          return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
+        }
+
+        const user = await identityService.createUser(req.context!.tenantId, email, password, name);
         res.json({ success: true, data: user });
       } catch (error: any) {
         res.status(400).json({ success: false, error: error.message });
