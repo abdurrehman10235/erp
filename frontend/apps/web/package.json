@@ -16,8 +16,8 @@
     "react-dom": "^18.2.0",
     "zustand": "^4.4.0",
     "@tanstack/react-query": "^5.20.0",
-    "@erp/ui": "file:../ui",
-    "@erp/sdk": "file:../sdk"
+    "@erp/ui": "file:../../packages/ui",
+    "@erp/sdk": "file:../../packages/sdk"
   },
   "devDependencies": {
     "@types/react": "^18.2.0",

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { useProtectedRoute } from '../components/ProtectedRoute';
 import { Card, Table } from '@erp/ui';
-import { getTotalRevenue, getCashBalance, getRevenueReport, getInvoices } from '@erp/sdk';
+import { getTotalRevenue, getCashBalance, getInvoices } from '@erp/sdk';
 
 export default function DashboardPage() {
   useProtectedRoute();
