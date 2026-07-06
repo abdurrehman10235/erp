@@ -7,6 +7,7 @@ import { initializeDatabase, getDB } from '../../shared/database';
 import { up as migrateUp, down as migrateDown } from '../../shared/database/migrations';
 import { AccountingService } from './index';
 import { EventBus } from '../../shared/events/event-bus';
+import { toCents } from '../../shared/money';
 import { v4 as uuid } from 'uuid';
 
 const TEST_DATABASE_URL =
@@ -87,6 +88,23 @@ describe('AccountingService', () => {
       );
     });
 
+    it('handles float-drift amounts exactly (0.1 + 0.2 vs 0.3)', async () => {
+      const entry = await service.postJournalEntry(
+        TENANT_A,
+        new Date(),
+        'Float drift entry',
+        [
+          { chartOfAccountId: cashAccountId, debit: 0.1, credit: 0 },
+          { chartOfAccountId: cashAccountId, debit: 0.2, credit: 0 },
+          { chartOfAccountId: revenueAccountId, debit: 0, credit: 0.3 },
+        ],
+        USER_ID,
+      );
+
+      expect(entry.totalDebit).toBe(0.3);
+      expect(entry.totalCredit).toBe(0.3);
+    });
+
     it('rejects an unbalanced entry', async () => {
       await expect(
         service.postJournalEntry(
@@ -110,7 +128,7 @@ describe('AccountingService', () => {
   describe('getAccountBalance / getAccountLedger', () => {
     it('sums balances for the account', async () => {
       const balance = await service.getAccountBalance(TENANT_A, cashAccountId);
-      expect(balance).toBe(100); // from the cash sale above
+      expect(balance).toBe(100.3); // cash sale (100) + float-drift entry (0.3)
     });
 
     it('returns ledger rows ordered by creation', async () => {
@@ -156,7 +174,7 @@ describe('AccountingService', () => {
 
       // Net effect on the account is zero
       const balanceAfter = await service.getAccountBalance(TENANT_A, cashAccountId);
-      expect(balanceAfter).toBe(balanceBefore - 40);
+      expect(toCents(balanceAfter)).toBe(toCents(balanceBefore) - 4000);
     });
   });
 

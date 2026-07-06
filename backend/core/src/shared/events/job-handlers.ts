@@ -7,6 +7,7 @@
 import { Knex } from 'knex';
 import { v4 as uuid } from 'uuid';
 import { Queue } from './queue';
+import { round2, sumMoney } from '../money';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const nodemailer = require('nodemailer');
@@ -99,7 +100,12 @@ async function createJournalEntry(
   lines: Array<{ accountId: string; debit: number; credit: number }>,
 ): Promise<void> {
   const entryId = uuid();
-  const total = lines.reduce((sum, line) => sum + line.debit, 0);
+  lines = lines.map((line) => ({
+    ...line,
+    debit: round2(line.debit),
+    credit: round2(line.credit),
+  }));
+  const total = sumMoney(lines.map((line) => line.debit));
   const now = new Date();
 
   await db.transaction(async (trx) => {
@@ -133,7 +139,7 @@ async function createJournalEntry(
         journal_entry_id: entryId,
         debit: line.debit,
         credit: line.credit,
-        balance: line.debit - line.credit,
+        balance: round2(line.debit - line.credit),
         created_at: now,
       });
     }
