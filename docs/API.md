@@ -20,15 +20,18 @@ Authorization: Bearer YOUR_JWT_TOKEN
 ### 1. Register User
 **POST** `/identity/register`
 
-Create a new user account.
+Create a new user account in a **new tenant**. The tenant id is generated
+server-side (a client-supplied one would allow joining an arbitrary tenant).
+To add users to an existing tenant, use the authenticated
+`POST /identity/users` endpoint. Passwords must be at least 8 characters.
+Register and login are rate limited (10 attempts / 15 min per IP).
 
 **Request:**
 ```json
 {
   "email": "user@company.com",
   "password": "SecurePassword123!",
-  "name": "John Doe",
-  "tenantId": "company-tenant-001"
+  "name": "John Doe"
 }
 ```
 
@@ -38,12 +41,28 @@ Create a new user account.
   "success": true,
   "data": {
     "id": "uuid",
-    "tenantId": "company-tenant-001",
+    "tenantId": "uuid (generated)",
     "email": "user@company.com",
     "name": "John Doe",
     "isActive": true,
     "createdAt": "2024-01-15T10:30:00Z"
   }
+}
+```
+
+---
+
+### 1b. Create User in Tenant (authenticated)
+**POST** `/identity/users`
+
+Create a user in the caller's tenant. Requires the `create:user` permission.
+
+**Request:**
+```json
+{
+  "email": "teammate@company.com",
+  "password": "SecurePassword123!",
+  "name": "Jane Doe"
 }
 ```
 

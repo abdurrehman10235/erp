@@ -5,6 +5,7 @@
 
 import express, { Router } from 'express';
 import { createAuthMiddleware, tenantMiddleware, requirePermission } from '../shared/middleware/auth';
+import { createRateLimiter } from '../shared/middleware/rate-limit';
 import { EventBus } from '../shared/events/event-bus';
 import { Queue } from '../shared/events/queue';
 
@@ -38,16 +39,18 @@ export function createApiRouter(
     res.json({ status: 'ok', timestamp: new Date() });
   });
 
-  // IDENTITY ROUTES (no auth required for login/register)
+  // IDENTITY ROUTES (no auth required for login/register, but rate limited)
+  const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const identityRoutes = createIdentityRoutes(identityService);
-  router.post('/identity/register', identityRoutes.register);
-  router.post('/identity/login', identityRoutes.login);
+  router.post('/identity/register', authLimiter, identityRoutes.register);
+  router.post('/identity/login', authLimiter, identityRoutes.login);
 
   // All routes below require authentication
   router.use(createAuthMiddleware(jwtSecret));
   router.use(tenantMiddleware);
 
   // IDENTITY ROUTES (authenticated)
+  router.post('/identity/users', requirePermission('create:user'), identityRoutes.createUser);
   router.post('/identity/roles', identityRoutes.createRole);
   router.post('/identity/users/:userId/roles/:roleId', identityRoutes.assignRole);
 
