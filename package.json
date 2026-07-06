@@ -20,9 +20,9 @@
     "test": "npm run test -w backend/core",
     "lint": "npm run lint -w backend/core",
     "format": "prettier --write .",
-    "docker:up": "docker-compose -f infra/docker-compose.yml up -d",
-    "docker:down": "docker-compose -f infra/docker-compose.yml down",
-    "docker:logs": "docker-compose -f infra/docker-compose.yml logs -f",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
     "migrate": "npm run migrate -w backend/core"
   },
   "devDependencies": {

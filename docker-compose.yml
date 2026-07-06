@@ -48,7 +48,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://erp_user:password@postgres:5432/erp_db
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: your-secret-key-change-in-production
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment or a .env file}
     ports:
       - "3000:3000"
     depends_on:
