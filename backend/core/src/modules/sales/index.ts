@@ -8,6 +8,7 @@ import { getDB } from '../../shared/database';
 import { EventBus } from '../../shared/events/event-bus';
 import { Queue } from '../../shared/events/queue';
 import { Customer, Invoice, InvoiceLineItem } from '../../shared/types';
+import { round2, sumMoney } from '../../shared/money';
 import { v4 as uuid } from 'uuid';
 
 export class SalesService {
@@ -68,10 +69,10 @@ export class SalesService {
     const trx = await db.transaction();
 
     try {
-      // Calculate totals
-      const subtotal = lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-      const tax = subtotal * 0.1; // 10% tax
-      const total = subtotal + tax;
+      // Calculate totals in cents-exact arithmetic
+      const subtotal = sumMoney(lineItems.map((item) => round2(item.quantity * item.unitPrice)));
+      const tax = round2(subtotal * 0.1); // 10% tax
+      const total = sumMoney([subtotal, tax]);
       const invoiceNumber = `INV-${Date.now()}`;
 
       // Create invoice
@@ -122,7 +123,7 @@ export class SalesService {
           description: item.description,
           quantity: item.quantity,
           unit_price: item.unitPrice,
-          line_total: item.quantity * item.unitPrice,
+          line_total: round2(item.quantity * item.unitPrice),
         });
 
         // Reserve stock if product linked

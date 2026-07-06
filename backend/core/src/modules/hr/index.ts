@@ -5,6 +5,7 @@
 
 import { Request, Response } from 'express';
 import { getDB } from '../../shared/database';
+import { round2 } from '../../shared/money';
 import { v4 as uuid } from 'uuid';
 
 export class HRService {
@@ -168,9 +169,9 @@ export class HRService {
 
       // Simple calculation: (salary / 30) * days_worked
       // pg returns decimal columns as strings, coerce before arithmetic
-      const grossSalary = (Number(employee.salary) / 30) * daysWorked;
-      const tax = grossSalary * 0.15; // 15% tax
-      const netSalary = grossSalary - tax;
+      const grossSalary = round2((Number(employee.salary) / 30) * daysWorked);
+      const tax = round2(grossSalary * 0.15); // 15% tax
+      const netSalary = round2(grossSalary - tax);
 
       payroll.push({
         id: uuid(),

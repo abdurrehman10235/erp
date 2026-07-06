@@ -7,6 +7,7 @@ import { Request, Response } from 'express';
 import { getDB } from '../../shared/database';
 import { EventBus } from '../../shared/events/event-bus';
 import { ChartOfAccount, JournalEntry, JournalLineItem } from '../../shared/types';
+import { round2, sumMoney, toCents } from '../../shared/money';
 import { v4 as uuid } from 'uuid';
 
 export class AccountingService {
@@ -62,11 +63,18 @@ export class AccountingService {
     const db = getDB();
     const id = uuid();
 
-    // Validate debit == credit (fundamental accounting rule)
-    const totalDebit = lineItems.reduce((sum, item) => sum + item.debit, 0);
-    const totalCredit = lineItems.reduce((sum, item) => sum + item.credit, 0);
+    // Round incoming amounts to cents before any arithmetic
+    lineItems = lineItems.map((item) => ({
+      ...item,
+      debit: round2(item.debit),
+      credit: round2(item.credit),
+    }));
 
-    if (Math.abs(totalDebit - totalCredit) > 0.01) {
+    // Validate debit == credit exactly, in integer cents (fundamental accounting rule)
+    const totalDebit = sumMoney(lineItems.map((item) => item.debit));
+    const totalCredit = sumMoney(lineItems.map((item) => item.credit));
+
+    if (toCents(totalDebit) !== toCents(totalCredit)) {
       throw new Error(`Debit (${totalDebit}) does not equal Credit (${totalCredit})`);
     }
 
@@ -129,7 +137,7 @@ export class AccountingService {
           journal_entry_id: id,
           debit: item.debit,
           credit: item.credit,
-          balance: item.debit - item.credit, // Can be negative
+          balance: round2(item.debit - item.credit), // Can be negative
           created_at: new Date(),
         });
       }

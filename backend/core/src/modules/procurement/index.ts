@@ -6,6 +6,7 @@
 import { Request, Response } from 'express';
 import { getDB } from '../../shared/database';
 import { EventBus } from '../../shared/events/event-bus';
+import { round2, sumMoney } from '../../shared/money';
 import { v4 as uuid } from 'uuid';
 
 export class ProcurementService {
@@ -63,8 +64,8 @@ export class ProcurementService {
     const trx = await db.transaction();
 
     try {
-      // Calculate total
-      const total = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+      // Calculate total in cents-exact arithmetic
+      const total = sumMoney(items.map((item) => round2(item.quantity * item.unitPrice)));
       const poNumber = `PO-${Date.now()}`;
 
       const po = {
@@ -97,7 +98,7 @@ export class ProcurementService {
           product_id: item.productId,
           quantity: item.quantity,
           unit_price: item.unitPrice,
-          line_total: item.quantity * item.unitPrice,
+          line_total: round2(item.quantity * item.unitPrice),
         });
       }
 
