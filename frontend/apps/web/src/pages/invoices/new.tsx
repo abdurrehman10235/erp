@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { Layout } from '../../components/Layout';
 import { useProtectedRoute } from '../../components/ProtectedRoute';
-import { Card, Button, Input, Table } from '@erp/ui';
+import { Card, Button, Input } from '@erp/ui';
 import { createInvoice, getCustomers, createCustomer } from '@erp/sdk';
 
 export default function NewInvoicePage() {

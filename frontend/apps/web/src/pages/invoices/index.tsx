@@ -1,15 +1,15 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Layout } from '../components/Layout';
-import { useProtectedRoute } from '../components/ProtectedRoute';
+import { Layout } from '../../components/Layout';
+import { useProtectedRoute } from '../../components/ProtectedRoute';
 import { Card, Table, Button } from '@erp/ui';
 import { getInvoices } from '@erp/sdk';
 
 export default function InvoicesPage() {
   useProtectedRoute();
 
-  const { data: invoices = [], isLoading, refetch } = useQuery({
+  const { data: invoices = [], isLoading } = useQuery({
     queryKey: ['invoices'],
     queryFn: getInvoices,
   });
