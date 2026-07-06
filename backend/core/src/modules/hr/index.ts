@@ -101,11 +101,11 @@ export class HRService {
   async approveLeave(tenantId: string, leaveId: string, approvedBy: string): Promise<void> {
     const db = getDB();
     await db('leave_requests')
-      .where({ tenantId, id: leaveId })
+      .where({ tenant_id: tenantId, id: leaveId })
       .update({
         status: 'approved',
-        approvedBy,
-        approvedAt: new Date(),
+        approved_by: approvedBy,
+        approved_at: new Date(),
       });
   }
 
@@ -148,7 +148,7 @@ export class HRService {
 
     // Get all active employees
     const employees = await db('employees')
-      .where({ tenantId, status: 'active' })
+      .where({ tenant_id: tenantId, status: 'active' })
       .select();
 
     const payroll = [];
@@ -159,7 +159,7 @@ export class HRService {
       const endOfMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0);
 
       const attendance = await db('attendance')
-        .where({ tenantId, employeeId: employee.id })
+        .where({ tenant_id: tenantId, employee_id: employee.id })
         .whereBetween('date', [startOfMonth, endOfMonth])
         .select();
 
@@ -167,7 +167,8 @@ export class HRService {
       const totalDays = Math.ceil((endOfMonth.getTime() - startOfMonth.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
       // Simple calculation: (salary / 30) * days_worked
-      const grossSalary = (employee.salary / 30) * daysWorked;
+      // pg returns decimal columns as strings, coerce before arithmetic
+      const grossSalary = (Number(employee.salary) / 30) * daysWorked;
       const tax = grossSalary * 0.15; // 15% tax
       const netSalary = grossSalary - tax;
 
@@ -193,10 +194,11 @@ export class HRService {
   async processPayroll(tenantId: string, payrollIds: string[]): Promise<void> {
     const db = getDB();
     await db('payroll')
+      .where({ tenant_id: tenantId })
       .whereIn('id', payrollIds)
       .update({
         status: 'processed',
-        processedAt: new Date(),
+        processed_at: new Date(),
       });
   }
 }

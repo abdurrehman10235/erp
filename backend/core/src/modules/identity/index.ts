@@ -176,13 +176,15 @@ export class IdentityService {
    */
   async assignPermissionToRole(roleId: string, permissionId: string): Promise<void> {
     const db = getDB();
-    const existing = await db('role_permissions').where({ roleId, permissionId }).first();
+    const existing = await db('role_permissions')
+      .where({ role_id: roleId, permission_id: permissionId })
+      .first();
 
     if (!existing) {
       await db('role_permissions').insert({
         id: uuid(),
-        roleId,
-        permissionId,
+        role_id: roleId,
+        permission_id: permissionId,
       });
     }
   }
@@ -197,11 +199,12 @@ export class IdentityService {
     if (!user) return null;
 
     const roles = await db('user_roles')
-      .where({ userId })
+      .where({ user_id: userId })
       .join('roles', 'user_roles.role_id', 'roles.id')
       .select('roles.*');
 
-    const { passwordHash: _, ...userWithoutPassword } = user;
+    // DB row is snake_case — strip the actual password_hash column
+    const { password_hash: _, ...userWithoutPassword } = user;
 
     return { ...userWithoutPassword, roles };
   }

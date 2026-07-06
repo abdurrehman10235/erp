@@ -71,8 +71,8 @@ export class AnalyticsService {
     const endDate = new Date(month.getFullYear(), month.getMonth() + 1, 0);
 
     const result = await db('invoices')
-      .where({ tenantId })
-      .whereBetween('invoiceDate', [startDate, endDate])
+      .where({ tenant_id: tenantId })
+      .whereBetween('invoice_date', [startDate, endDate])
       .select(db.raw('COUNT(*) as count'), db.raw('SUM(total) as total'));
 
     return result[0];
@@ -85,13 +85,13 @@ export class AnalyticsService {
     const db = getDB();
 
     return db('stock_levels')
-      .where({ tenantId })
+      .where({ tenant_id: tenantId })
       .select(
-        'warehouseId',
-        db.raw('COUNT(*) as productCount'),
-        db.raw('SUM(quantity) as totalQuantity'),
+        'warehouse_id',
+        db.raw('COUNT(*) as "productCount"'),
+        db.raw('SUM(quantity) as "totalQuantity"'),
       )
-      .groupBy('warehouseId');
+      .groupBy('warehouse_id');
   }
 
   /**
@@ -104,22 +104,26 @@ export class AnalyticsService {
 
     // Cash in (from payments)
     const inflows = await db('payments')
-      .where({ tenantId })
-      .whereBetween('paymentDate', [startDate, endDate])
+      .where({ tenant_id: tenantId })
+      .whereBetween('payment_date', [startDate, endDate])
       .sum('amount as total')
       .first() as any;
 
     // Cash out (payroll)
     const outflows = await db('payroll')
-      .where({ tenantId })
+      .where({ tenant_id: tenantId })
       .whereBetween('month', [startDate, endDate])
-      .sum('netSalary as total')
+      .sum('net_salary as total')
       .first() as any;
 
+    // pg returns SUM() as a string
+    const totalIn = Number(inflows?.total) || 0;
+    const totalOut = Number(outflows?.total) || 0;
+
     return {
-      inflows: inflows?.total || 0,
-      outflows: outflows?.total || 0,
-      netCashFlow: (inflows?.total || 0) - (outflows?.total || 0),
+      inflows: totalIn,
+      outflows: totalOut,
+      netCashFlow: totalIn - totalOut,
     };
   }
 }

@@ -18,7 +18,7 @@ export class InventoryService {
   async getStockLevel(tenantId: string, productId: string, warehouseId: string): Promise<StockLevel | null> {
     const db = getDB();
     return db('stock_levels')
-      .where({ tenantId, productId, warehouseId })
+      .where({ tenant_id: tenantId, product_id: productId, warehouse_id: warehouseId })
       .first();
   }
 
@@ -65,7 +65,7 @@ export class InventoryService {
 
       // Update stock level
       let stockLevel = await trx('stock_levels')
-        .where({ tenantId, productId, warehouseId })
+        .where({ tenant_id: tenantId, product_id: productId, warehouse_id: warehouseId })
         .first();
 
       if (!stockLevel) {
@@ -93,10 +93,10 @@ export class InventoryService {
       if (movementType !== 'transfer') {
         const factor = ['in', 'adjustment'].includes(movementType) ? 1 : -1;
         await trx('stock_levels')
-          .where({ tenantId, productId, warehouseId })
+          .where({ tenant_id: tenantId, product_id: productId, warehouse_id: warehouseId })
           .update({
-            quantity: db.raw(`quantity + ?`, [quantity * factor]),
-            lastUpdated: new Date(),
+            quantity: trx.raw(`quantity + ?`, [quantity * factor]),
+            last_updated: new Date(),
           });
       }
 
@@ -126,16 +126,17 @@ export class InventoryService {
     quantity: number,
   ): Promise<boolean> {
     const db = getDB();
-    const stock = await this.getStockLevel(tenantId, productId, warehouseId);
+    const stock = (await this.getStockLevel(tenantId, productId, warehouseId)) as any;
 
-    if (!stock || stock.quantity - stock.reservedQuantity < quantity) {
+    // DB rows come back snake_case
+    if (!stock || stock.quantity - stock.reserved_quantity < quantity) {
       return false; // Insufficient stock
     }
 
     await db('stock_levels')
-      .where({ tenantId, productId, warehouseId })
+      .where({ tenant_id: tenantId, product_id: productId, warehouse_id: warehouseId })
       .update({
-        reservedQuantity: db.raw('reserved_quantity + ?', [quantity]),
+        reserved_quantity: db.raw('reserved_quantity + ?', [quantity]),
       });
 
     return true;
@@ -152,9 +153,9 @@ export class InventoryService {
   ): Promise<void> {
     const db = getDB();
     await db('stock_levels')
-      .where({ tenantId, productId, warehouseId })
+      .where({ tenant_id: tenantId, product_id: productId, warehouse_id: warehouseId })
       .update({
-        reservedQuantity: db.raw('reserved_quantity - ?', [quantity]),
+        reserved_quantity: db.raw('reserved_quantity - ?', [quantity]),
       });
   }
 
@@ -164,7 +165,7 @@ export class InventoryService {
   async getLowStockWarnings(tenantId: string): Promise<any[]> {
     const db = getDB();
     return db('stock_levels')
-      .where({ tenantId })
+      .where({ tenant_id: tenantId })
       .whereRaw('quantity < reorder_point')
       .select();
   }
