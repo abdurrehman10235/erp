@@ -1,4 +1,5 @@
 # Worker Service
+# Build from the repo root: docker build -f backend/worker/Dockerfile .
 
 FROM node:18-alpine AS builder
 
@@ -24,4 +25,4 @@ RUN npm install --omit=dev
 
 ENV NODE_ENV=production
 
-CMD ["node", "dist/index.js"]
+CMD ["node", "dist/worker/src/index.js"]

@@ -5,6 +5,9 @@
 
 import { createClient, RedisClientType } from 'redis';
 
+/** Single queue shared by the API (producer) and the worker (consumer). */
+export const JOB_QUEUE_NAME = 'erp-jobs';
+
 export interface Job {
   id: string;
   type: string;

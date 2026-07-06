@@ -40,8 +40,8 @@ services:
   # Core Backend API
   backend:
     build:
-      context: ./backend/core
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/core/Dockerfile
     container_name: erp_backend
     environment:
       NODE_ENV: development
@@ -63,8 +63,8 @@ services:
   # Worker Service
   worker:
     build:
-      context: ./backend/worker
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/worker/Dockerfile
     container_name: erp_worker
     environment:
       NODE_ENV: development

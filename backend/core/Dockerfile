@@ -1,4 +1,5 @@
 # Backend Core Service
+# Build from the repo root: docker build -f backend/core/Dockerfile .
 
 FROM node:18-alpine AS builder
 

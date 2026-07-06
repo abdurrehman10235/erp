@@ -7,7 +7,6 @@ import express, { Router } from 'express';
 import { createAuthMiddleware, tenantMiddleware, requirePermission } from '../shared/middleware/auth';
 import { EventBus } from '../shared/events/event-bus';
 import { Queue } from '../shared/events/queue';
-import { RedisClientType } from 'redis';
 
 // Module services
 import AccountingService, { createAccountingRoutes } from '../modules/accounting';
@@ -19,12 +18,11 @@ import HRService, { createHRRoutes } from '../modules/hr';
 import AnalyticsService, { createAnalyticsRoutes } from '../modules/analytics';
 
 export function createApiRouter(
-  redisClient: RedisClientType,
   jwtSecret: string,
+  eventBus: EventBus,
+  queue: Queue,
 ): Router {
   const router = express.Router();
-  const eventBus = new EventBus(redisClient);
-  const queue = new Queue(redisClient, 'default-queue');
 
   // Initialize services
   const accountingService = new AccountingService(eventBus);
