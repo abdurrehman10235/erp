@@ -100,7 +100,10 @@ export class InventoryService {
           });
       }
 
-      // Emit event
+      await trx.commit();
+
+      // Emit after commit so subscribers see the updated stock level
+      // (and no event fires for a rolled-back movement)
       await this.eventBus.emit(
         `stock.${movementType}`,
         { ...movement, product: productId },
@@ -108,7 +111,6 @@ export class InventoryService {
         userId,
       );
 
-      await trx.commit();
       return movement;
     } catch (error) {
       await trx.rollback();

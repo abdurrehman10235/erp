@@ -1,12 +1,15 @@
 /**
  * Worker Service
- * Processes async jobs from Redis queue
- * Separate from main Express server for scalability
+ * Consumes async jobs from the shared Redis queue.
+ * Separate from the main Express server for scalability.
  */
 
+import 'dotenv/config';
 import Redis from 'redis';
-import { Queue } from '@core/shared/events/queue';
-import { initializeDatabase } from '@core/shared/database';
+// Relative imports (not tsconfig aliases) so the compiled output runs under plain node
+import { Queue, JOB_QUEUE_NAME } from '../../core/src/shared/events/queue';
+import { registerJobHandlers } from '../../core/src/shared/events/job-handlers';
+import { initializeDatabase, getDB } from '../../core/src/shared/database';
 
 const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
 const databaseUrl = process.env.DATABASE_URL || 'postgresql://erp_user:password@localhost:5432/erp_db';
@@ -24,30 +27,11 @@ async function startWorker() {
     await redisClient.connect();
     console.log('✓ Redis connected');
 
-    // Initialize queue
-    const queue = new Queue(redisClient, 'worker-queue');
-    console.log('✓ Queue initialized');
+    // Same queue the API enqueues to
+    const queue = new Queue(redisClient, JOB_QUEUE_NAME);
+    registerJobHandlers(queue, getDB());
+    console.log(`✓ Handlers registered on queue "${JOB_QUEUE_NAME}"`);
 
-    // Register job handlers
-    queue.registerHandler('send-email', async (data: any) => {
-      console.log(`📧 [JOB] Sending email:`, data);
-      // TODO: Send email using nodemailer
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    });
-
-    queue.registerHandler('generate-report', async (data: any) => {
-      console.log(`📊 [JOB] Generating report:`, data);
-      // TODO: Generate PDF report
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-    });
-
-    queue.registerHandler('sync-third-party', async (data: any) => {
-      console.log(`🔄 [JOB] Syncing with third-party:`, data);
-      // TODO: Sync data with external systems
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    });
-
-    // Start processing
     console.log('\n✅ Worker ready. Listening for jobs...\n');
     await queue.process();
   } catch (error) {
