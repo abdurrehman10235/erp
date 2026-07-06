@@ -124,6 +124,7 @@ export class AccountingService {
         // Update account balance (append-only)
         await trx('account_balances').insert({
           id: uuid(),
+          tenant_id: tenantId,
           account_id: item.chartOfAccountId,
           journal_entry_id: id,
           debit: item.debit,
@@ -151,8 +152,8 @@ export class AccountingService {
   async getAccountLedger(tenantId: string, accountId: string): Promise<any[]> {
     const db = getDB();
     return db('account_balances')
-      .where({ tenantId, accountId })
-      .orderBy('createdAt', 'asc');
+      .where({ tenant_id: tenantId, account_id: accountId })
+      .orderBy('created_at', 'asc');
   }
 
   /**
@@ -161,11 +162,11 @@ export class AccountingService {
   async getAccountBalance(tenantId: string, accountId: string): Promise<number> {
     const db = getDB();
     const result = await db('account_balances')
-      .where({ tenantId, accountId })
+      .where({ tenant_id: tenantId, account_id: accountId })
       .sum('balance as total')
       .first() as any;
 
-    return result?.total || 0;
+    return Number(result?.total) || 0;
   }
 
   /**
@@ -175,17 +176,18 @@ export class AccountingService {
     const db = getDB();
 
     // Get original entry
-    const entry = await db('journal_entries').where({ tenantId, id: entryId }).first();
+    const entry = await db('journal_entries').where({ tenant_id: tenantId, id: entryId }).first();
     if (!entry) throw new Error('Entry not found');
 
     // Get line items
-    const lineItems = await db('journal_line_items').where({ journalEntryId: entryId });
+    const lineItems = await db('journal_line_items').where({ journal_entry_id: entryId });
 
     // Create reversing entry with Dr/Cr swapped
+    // pg returns decimal columns as strings, so coerce before re-posting
     const reversingLineItems = lineItems.map((item: any) => ({
-      chartOfAccountId: item.chartOfAccountId,
-      debit: item.credit,
-      credit: item.debit,
+      chartOfAccountId: item.chart_of_account_id,
+      debit: Number(item.credit),
+      credit: Number(item.debit),
     }));
 
     // Post reversing entry
@@ -199,7 +201,7 @@ export class AccountingService {
 
     // Mark original as reversed
     await db('journal_entries')
-      .where({ tenantId, id: entryId })
+      .where({ tenant_id: tenantId, id: entryId })
       .update({ status: 'reversed' });
   }
 
